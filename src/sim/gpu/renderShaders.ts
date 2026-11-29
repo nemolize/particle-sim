@@ -56,14 +56,12 @@ fn fragmentMain(in: Vertex) -> @location(0) vec4f {
 
 export const COMPOSITE_SHADER = /* wgsl */ `
 @group(0) @binding(0) var density: texture_2d<f32>;
+@group(0) @binding(1) var smoothly: sampler;
 
 const INTERIOR: f32 = ${f(INTERIOR)};
-const THRESHOLD: f32 = ${f(INTERIOR * 0.35)};
-const HEIGHT_CAP: f32 = ${f(INTERIOR * 0.7)};
-const EDGE: f32 = ${f(INTERIOR * 0.1)};
-const KERNEL_RADIUS: f32 = ${f(PARTICLE_SPACING * KERNEL_SPACINGS)};
+const THRESHOLD: f32 = ${f(INTERIOR * 0.25)};
+const EDGE: f32 = ${f(INTERIOR * 0.12)};
 const BACKGROUND: vec3f = vec3f(${f(BACKGROUND.r)}, ${f(BACKGROUND.g)}, ${f(BACKGROUND.b)});
-const LIGHT: vec3f = vec3f(-0.4, 0.55, 0.73);
 
 @vertex
 fn vertexMain(@builtin(vertex_index) vi: u32) -> @builtin(position) vec4f {
@@ -76,51 +74,25 @@ fn poolField(c: vec4f) -> f32 {
   return c.r + 4.0 * c.g;
 }
 
-fn at(q: vec2i) -> vec4f {
-  let last = vec2i(textureDimensions(density)) - 1;
-  return textureLoad(density, clamp(q, vec2i(0), last), 0);
-}
-
-// Capped so interior density ripples stay flat; field 0 is the pool (solid included), 1 the solid.
-fn height(q: vec2i, field: i32) -> f32 {
-  let c = at(q);
-  return min(select(poolField(c), c.g, field == 1), HEIGHT_CAP);
-}
-
-fn normalOf(p: vec2i, reach: i32, field: i32) -> vec3f {
-  let gx = height(p + vec2i(reach, 0), field) - height(p - vec2i(reach, 0), field);
-  let gy = height(p - vec2i(0, reach), field) - height(p + vec2i(0, reach), field);
-  return normalize(vec3f(-gx, -gy, 0.35 * HEIGHT_CAP));
-}
-
-fn shade(base: vec3f, n: vec3f, gloss: f32) -> vec3f {
-  let diffuse = 0.55 + 0.45 * dot(n, LIGHT);
-  let specular = pow(max(reflect(-LIGHT, n).z, 0.0), 40.0) * gloss;
-  let rim = pow(1.0 - n.z, 2.0) * gloss * 0.5;
-  return base * diffuse + vec3f(specular) + rim * vec3f(0.6, 0.8, 1.0);
+fn body(field: f32, base: vec3f) -> vec4f {
+  let coverage = smoothstep(THRESHOLD - EDGE, THRESHOLD + EDGE, field);
+  let depth = smoothstep(THRESHOLD, 0.6 * INTERIOR, field);
+  return vec4f(base * mix(0.7, 1.0, depth), coverage);
 }
 
 @fragment
 fn fragmentMain(@builtin(position) position: vec4f) -> @location(0) vec4f {
-  let p = vec2i(position.xy);
-  let c = at(p);
-  let reach = max(1, i32(1.0 * KERNEL_RADIUS * f32(textureDimensions(density).y)));
+  // The density texture is half the target's size, rounded up.
+  let uv = position.xy / (2.0 * vec2f(textureDimensions(density)));
+  let c = textureSampleLevel(density, smoothly, uv, 0.0);
 
-  var colour = BACKGROUND;
+  let fluidSpeed = (c.b + c.a) / max(c.r + c.g, 1e-4);
+  let fluid = body(poolField(c), mix(vec3f(0.12, 0.42, 0.95), vec3f(0.85, 0.97, 1.0), fluidSpeed));
+  let solidSpeed = c.a / max(c.g, 1e-4);
+  let solid = body(c.g, mix(vec3f(0.95, 0.5, 0.1), vec3f(1.0, 0.9, 0.55), solidSpeed));
 
-  let fluid = smoothstep(THRESHOLD - EDGE, THRESHOLD + EDGE, poolField(c));
-  if (fluid > 0.0) {
-    let t = (c.b + c.a) / max(c.r + c.g, 1e-4);
-    let base = mix(vec3f(0.12, 0.42, 0.95), vec3f(0.85, 0.97, 1.0), t);
-    colour = mix(colour, shade(base, normalOf(p, reach, 0), 0.7), fluid);
-  }
-
-  let solid = smoothstep(THRESHOLD - EDGE, THRESHOLD + EDGE, c.g);
-  if (solid > 0.0) {
-    let t = c.a / max(c.g, 1e-4);
-    let base = mix(vec3f(0.95, 0.5, 0.1), vec3f(1.0, 0.9, 0.55), t);
-    colour = mix(colour, shade(base, normalOf(p, reach, 1), 0.2), solid);
-  }
+  var colour = mix(BACKGROUND, fluid.rgb, fluid.a);
+  colour = mix(colour, solid.rgb, solid.a);
   return vec4f(colour, 1.0);
 }
 `;

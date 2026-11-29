@@ -9,6 +9,7 @@ const ADD: GPUBlendComponent = {
 
 export class Renderer {
   private density: GPUTexture | undefined;
+  private readonly sampler: GPUSampler;
   private compositeGroup: GPUBindGroup | undefined;
 
   private readonly device: GPUDevice;
@@ -17,6 +18,10 @@ export class Renderer {
 
   constructor(device: GPUDevice, format: GPUTextureFormat) {
     this.device = device;
+    this.sampler = device.createSampler({
+      magFilter: "linear",
+      minFilter: "linear",
+    });
     const densityModule = device.createShaderModule({ code: DENSITY_SHADER });
     this.densityPipeline = device.createRenderPipeline({
       layout: "auto",
@@ -61,7 +66,9 @@ export class Renderer {
     group: GPUBindGroup,
     count: number,
   ): void {
-    const { width, height } = target;
+    // Half the target's size: the field is smooth, so it needs no more, and it costs a quarter.
+    const width = Math.ceil(target.width / 2);
+    const height = Math.ceil(target.height / 2);
     if (this.density?.width !== width || this.density.height !== height) {
       this.density?.destroy();
       this.density = this.device.createTexture({
@@ -72,7 +79,10 @@ export class Renderer {
       });
       this.compositeGroup = this.device.createBindGroup({
         layout: this.compositePipeline.getBindGroupLayout(0),
-        entries: [{ binding: 0, resource: this.density.createView() }],
+        entries: [
+          { binding: 0, resource: this.density.createView() },
+          { binding: 1, resource: this.sampler },
+        ],
       });
     }
 
