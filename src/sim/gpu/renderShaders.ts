@@ -61,6 +61,7 @@ export const COMPOSITE_SHADER = /* wgsl */ `
 const INTERIOR: f32 = ${f(INTERIOR)};
 const THRESHOLD: f32 = ${f(INTERIOR * 0.2)};
 const EDGE: f32 = ${f(INTERIOR * 0.1)};
+const FILL_REACH: f32 = ${f(PARTICLE_SPACING * 3)};
 const BACKGROUND: vec3f = vec3f(${f(BACKGROUND.r)}, ${f(BACKGROUND.g)}, ${f(BACKGROUND.b)});
 
 @vertex
@@ -72,6 +73,20 @@ fn vertexMain(@builtin(vertex_index) vi: u32) -> @builtin(position) vec4f {
 // Where the pool is: the solid counts fourfold, so the pool closes the gap the solver keeps open around a solid.
 fn poolField(c: vec4f) -> f32 {
   return c.r + 4.0 * c.g;
+}
+
+fn poolAt(uv: vec2f) -> f32 {
+  return poolField(textureSampleLevel(density, smoothly, uv, 0.0));
+}
+
+// The solver leaves small voids in moving water, so a pixel with water on both sides, left and right or above
+// and below, counts as water.
+fn filledPool(uv: vec2f, centre: f32) -> f32 {
+  let dims = vec2f(textureDimensions(density));
+  let reach = vec2f(FILL_REACH * dims.y / dims.x, FILL_REACH);
+  let across = min(poolAt(uv - vec2f(reach.x, 0.0)), poolAt(uv + vec2f(reach.x, 0.0)));
+  let along = min(poolAt(uv - vec2f(0.0, reach.y)), poolAt(uv + vec2f(0.0, reach.y)));
+  return max(centre, 0.9 * max(across, along));
 }
 
 fn body(field: f32, base: vec3f, thinnest: f32) -> vec4f {
@@ -87,7 +102,7 @@ fn fragmentMain(@builtin(position) position: vec4f) -> @location(0) vec4f {
   let c = textureSampleLevel(density, smoothly, uv, 0.0);
 
   let fluidSpeed = (c.b + c.a) / max(c.r + c.g, 1e-4);
-  let fluid = body(poolField(c), mix(vec3f(0.1, 0.62, 0.85), vec3f(0.75, 0.96, 1.0), fluidSpeed), 0.5);
+  let fluid = body(filledPool(uv, poolField(c)), mix(vec3f(0.1, 0.62, 0.85), vec3f(0.75, 0.96, 1.0), fluidSpeed), 0.5);
   let solidSpeed = c.a / max(c.g, 1e-4);
   let solid = body(c.g, mix(vec3f(0.95, 0.5, 0.1), vec3f(1.0, 0.9, 0.55), solidSpeed), 1.0);
 
