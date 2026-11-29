@@ -181,6 +181,49 @@ describe("ArtifactHostsFailure job", () => {
   });
 });
 
+function runPreviewStep(wranglerOutput: string) {
+  const run = requireStep("Deploy", "preview").run;
+  if (run === undefined) {
+    throw new Error("the preview step has no run script");
+  }
+  const output = join(dir, "github-output");
+  writeFileSync(output, "");
+  const result = spawnSync("bash", ["-c", run], {
+    encoding: "utf8",
+    env: {
+      PATH: process.env["PATH"] ?? "",
+      GITHUB_OUTPUT: output,
+      WRANGLER_OUTPUT: wranglerOutput,
+    },
+  });
+  return { status: result.status, output: readFileSync(output, "utf8") };
+}
+
+describe("Deploy job preview step", () => {
+  const versionUrl = "https://a0118705-app-preview.sub.workers.dev";
+  const aliasUrl = "https://pr-854-app-preview.sub.workers.dev";
+
+  it("outputs the alias URL wrangler prints", () => {
+    const result = runPreviewStep(
+      [
+        "Uploaded app-preview (3.2 sec)",
+        `Version Preview URL: ${versionUrl}`,
+        `Version Preview Alias URL: ${aliasUrl}`,
+      ].join("\n"),
+    );
+
+    expect(result.status).toBe(0);
+    expect(result.output).toBe(`url=${aliasUrl}\n`);
+  });
+
+  it("outputs nothing when wrangler printed no alias URL, never the version URL", () => {
+    const result = runPreviewStep(`Version Preview URL: ${versionUrl}\n`);
+
+    expect(result.status).toBe(0);
+    expect(result.output).toBe("url=\n");
+  });
+});
+
 describe("Deploy job", () => {
   const deploy = workflow.jobs["Deploy"];
 
