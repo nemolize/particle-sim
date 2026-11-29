@@ -3,8 +3,8 @@
 A 2D particle simulation that runs on the GPU in the browser, using WebGPU
 compute shaders. It solves a weakly compressible fluid and elastic solids with
 MLS-MPM (the moving least squares material point method) and draws every
-particle as a point sprite straight from the solver's buffer, so particles never
-travel back to the CPU for rendering.
+particle straight from the solver's buffer as a density field that a full-screen pass
+turns into a smooth surface, so particles never travel back to the CPU for rendering.
 
 ## What it models
 

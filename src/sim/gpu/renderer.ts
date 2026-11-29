@@ -1,4 +1,9 @@
-import { BACKGROUND, COMPOSITE_SHADER, DENSITY_SHADER } from "./renderShaders";
+import {
+  BACKGROUND,
+  COMPOSITE_SHADER,
+  DENSITY_DOWNSCALE,
+  DENSITY_SHADER,
+} from "./renderShaders";
 
 const DENSITY_FORMAT: GPUTextureFormat = "rgba16float";
 const ADD: GPUBlendComponent = {
@@ -66,9 +71,8 @@ export class Renderer {
     group: GPUBindGroup,
     count: number,
   ): void {
-    // Half the target's size: the field is smooth, so it needs no more, and it costs a quarter.
-    const width = Math.ceil(target.width / 2);
-    const height = Math.ceil(target.height / 2);
+    const width = Math.ceil(target.width / DENSITY_DOWNSCALE);
+    const height = Math.ceil(target.height / DENSITY_DOWNSCALE);
     if (this.density?.width !== width || this.density.height !== height) {
       this.density?.destroy();
       this.density = this.device.createTexture({

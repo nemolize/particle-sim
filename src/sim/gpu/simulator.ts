@@ -23,7 +23,7 @@ interface Scenario {
   particles: GPUBuffer;
   staging: GPUBuffer;
   computeGroup: GPUBindGroup;
-  renderGroup: GPUBindGroup;
+  densityGroup: GPUBindGroup;
 }
 
 type Pipelines = Record<
@@ -192,14 +192,14 @@ export class Simulator {
         { binding: 3, resource: { buffer: this.gridVelocity } },
       ],
     });
-    const renderGroup = this.renderer.densityGroup(particles, this.uniforms);
+    const densityGroup = this.renderer.densityGroup(particles, this.uniforms);
     this.scenario = {
       count,
       columns: this.gridColumns,
       particles,
       staging,
       computeGroup,
-      renderGroup,
+      densityGroup,
     };
   }
 
@@ -245,7 +245,7 @@ export class Simulator {
     this.renderer.encode(
       encoder,
       this.context.getCurrentTexture(),
-      scenario.renderGroup,
+      scenario.densityGroup,
       scenario.count,
     );
 
