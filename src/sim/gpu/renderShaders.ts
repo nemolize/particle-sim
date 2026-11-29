@@ -48,7 +48,7 @@ fn fragmentMain(in: Vertex) -> @location(0) vec4f {
   let r2 = dot(in.corner, in.corner);
   if (r2 > 1.0) { discard; }
   let falloff = (1.0 - r2) * (1.0 - r2);
-  let weighted = falloff * clamp(in.speed / 4.0, 0.0, 1.0);
+  let weighted = falloff * clamp(in.speed / 1.5, 0.0, 1.0);
   if (in.solid > 0.5) { return vec4f(0.0, falloff, 0.0, weighted); }
   return vec4f(falloff, 0.0, weighted, 0.0);
 }
@@ -100,7 +100,7 @@ fn fragmentMain(@builtin(position) position: vec4f) -> @location(0) vec4f {
   let c = textureSampleLevel(density, smoothly, uv, 0.0);
 
   let fluidSpeed = (c.b + c.a) / max(c.r + c.g, 1e-4);
-  let fluid = body(filledPool(uv, poolField(c)), mix(vec3f(0.1, 0.62, 0.85), vec3f(0.75, 0.96, 1.0), fluidSpeed));
+  let fluid = body(filledPool(uv, poolField(c)), mix(vec3f(0.06, 0.5, 0.82), vec3f(0.9, 0.99, 1.0), fluidSpeed));
   let solidSpeed = c.a / max(c.g, 1e-4);
   let solid = body(c.g, mix(vec3f(0.95, 0.5, 0.1), vec3f(1.0, 0.9, 0.55), solidSpeed));
 
