@@ -60,7 +60,7 @@ export const COMPOSITE_SHADER = /* wgsl */ `
 
 const INTERIOR: f32 = ${f(INTERIOR)};
 const THRESHOLD: f32 = ${f(INTERIOR * 0.2)};
-const EDGE: f32 = ${f(INTERIOR * 0.1)};
+const EDGE: f32 = ${f(INTERIOR * 0.06)};
 const FILL_REACH: f32 = ${f(PARTICLE_SPACING * 3)};
 const BACKGROUND: vec3f = vec3f(${f(BACKGROUND.r)}, ${f(BACKGROUND.g)}, ${f(BACKGROUND.b)});
 
@@ -89,10 +89,8 @@ fn filledPool(uv: vec2f, centre: f32) -> f32 {
   return max(centre, 0.9 * max(across, along));
 }
 
-fn body(field: f32, base: vec3f, thinnest: f32) -> vec4f {
-  let coverage = smoothstep(THRESHOLD - EDGE, THRESHOLD + EDGE, field);
-  let thickness = smoothstep(THRESHOLD, 0.6 * INTERIOR, field);
-  return vec4f(base, coverage * mix(thinnest, 1.0, thickness));
+fn body(field: f32, base: vec3f) -> vec4f {
+  return vec4f(base, smoothstep(THRESHOLD - EDGE, THRESHOLD + EDGE, field));
 }
 
 @fragment
@@ -102,9 +100,9 @@ fn fragmentMain(@builtin(position) position: vec4f) -> @location(0) vec4f {
   let c = textureSampleLevel(density, smoothly, uv, 0.0);
 
   let fluidSpeed = (c.b + c.a) / max(c.r + c.g, 1e-4);
-  let fluid = body(filledPool(uv, poolField(c)), mix(vec3f(0.1, 0.62, 0.85), vec3f(0.75, 0.96, 1.0), fluidSpeed), 0.5);
+  let fluid = body(filledPool(uv, poolField(c)), mix(vec3f(0.1, 0.62, 0.85), vec3f(0.75, 0.96, 1.0), fluidSpeed));
   let solidSpeed = c.a / max(c.g, 1e-4);
-  let solid = body(c.g, mix(vec3f(0.95, 0.5, 0.1), vec3f(1.0, 0.9, 0.55), solidSpeed), 1.0);
+  let solid = body(c.g, mix(vec3f(0.95, 0.5, 0.1), vec3f(1.0, 0.9, 0.55), solidSpeed));
 
   var colour = mix(BACKGROUND, fluid.rgb, fluid.a);
   colour = mix(colour, solid.rgb, solid.a);
