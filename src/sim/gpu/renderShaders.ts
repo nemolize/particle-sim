@@ -61,6 +61,7 @@ export const COMPOSITE_SHADER = /* wgsl */ `
 const INTERIOR: f32 = ${f(INTERIOR)};
 const THRESHOLD: f32 = ${f(INTERIOR * 0.2)};
 const EDGE: f32 = ${f(INTERIOR * 0.06)};
+const FOAM: vec3f = vec3f(0.93, 0.98, 1.0);
 const FILL_REACH: f32 = ${f(PARTICLE_SPACING * 3)};
 const BACKGROUND: vec3f = vec3f(${f(BACKGROUND.r)}, ${f(BACKGROUND.g)}, ${f(BACKGROUND.b)});
 
@@ -79,14 +80,17 @@ fn poolAt(uv: vec2f) -> f32 {
   return poolField(textureSampleLevel(density, smoothly, uv, 0.0));
 }
 
-// The solver leaves small voids in moving water, so a pixel with water on both sides, left and right or above
-// and below, counts as water.
-fn filledPool(uv: vec2f, centre: f32) -> f32 {
+// x: the pool with small voids closed, since the solver leaves them in moving water: a pixel with water on both
+// sides, left and right or above and below, counts as water. y: the density averaged over that neighbourhood.
+fn poolShape(uv: vec2f, centre: f32) -> vec2f {
   let dims = vec2f(textureDimensions(density));
   let reach = vec2f(FILL_REACH * dims.y / dims.x, FILL_REACH);
-  let across = min(poolAt(uv - vec2f(reach.x, 0.0)), poolAt(uv + vec2f(reach.x, 0.0)));
-  let along = min(poolAt(uv - vec2f(0.0, reach.y)), poolAt(uv + vec2f(0.0, reach.y)));
-  return max(centre, 0.9 * max(across, along));
+  let ring = vec4f(
+    poolAt(uv - vec2f(reach.x, 0.0)), poolAt(uv + vec2f(reach.x, 0.0)),
+    poolAt(uv - vec2f(0.0, reach.y)), poolAt(uv + vec2f(0.0, reach.y)),
+  );
+  let filled = max(centre, 0.9 * max(min(ring.x, ring.y), min(ring.z, ring.w)));
+  return vec2f(filled, (centre + ring.x + ring.y + ring.z + ring.w) / 5.0);
 }
 
 fn body(field: f32, base: vec3f) -> vec4f {
@@ -100,7 +104,10 @@ fn fragmentMain(@builtin(position) position: vec4f) -> @location(0) vec4f {
   let c = textureSampleLevel(density, smoothly, uv, 0.0);
 
   let fluidSpeed = (c.b + c.a) / max(c.r + c.g, 1e-4);
-  let fluid = body(filledPool(uv, poolField(c)), mix(vec3f(0.06, 0.5, 0.82), vec3f(0.9, 0.99, 1.0), fluidSpeed));
+  let pool = poolShape(uv, poolField(c));
+  let foam = 1.0 - smoothstep(0.5 * INTERIOR, INTERIOR, pool.y);
+  let water = mix(vec3f(0.06, 0.5, 0.82), vec3f(0.9, 0.99, 1.0), fluidSpeed);
+  let fluid = body(pool.x, mix(water, FOAM, 0.9 * foam));
   let solidSpeed = c.a / max(c.g, 1e-4);
   let solid = body(c.g, mix(vec3f(0.95, 0.5, 0.1), vec3f(1.0, 0.9, 0.55), solidSpeed));
 
