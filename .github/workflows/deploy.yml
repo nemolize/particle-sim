@@ -125,7 +125,7 @@ jobs:
     if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
     environment:
       name: ${{ github.ref == 'refs/heads/main' && 'production' || 'preview' }}
-      url: ${{ steps.deploy.outputs.deployment-url }}
+      url: ${{ steps.preview.outputs.url || steps.deploy.outputs.deployment-url }}
 
     steps:
       # First, so no later step reaches a host outside this list.
@@ -218,14 +218,24 @@ jobs:
           workingDirectory: deploy
           # `--env=` names the top-level environment; with env.preview defined,
           # a bare `deploy` warns that no environment was selected.
-          command: ${{ github.ref == 'refs/heads/main' && 'deploy -c ../wrangler.json --env=' || 'versions upload -c ../wrangler.json --env preview' }}
+          command: ${{ github.ref == 'refs/heads/main' && 'deploy -c ../wrangler.json --env=' || format('versions upload -c ../wrangler.json --env preview{0}', github.event_name == 'pull_request' && format(' --preview-alias pr-{0}', github.event.pull_request.number) || '') }}
+
+      # wrangler-action has no output for the alias URL; wrangler prints it on stdout.
+      - if: ${{ github.event_name == 'pull_request' }}
+        id: preview
+        name: Read the stable preview URL
+        env:
+          WRANGLER_OUTPUT: ${{ steps.deploy.outputs.command-output }}
+        run: |
+          url="$(printf '%s\n' "${WRANGLER_OUTPUT}" | sed -n 's/^Version Preview Alias URL: //p')"
+          echo "url=${url}" >> "${GITHUB_OUTPUT}"
 
       - if: ${{ github.event_name == 'pull_request' }}
         name: Show version preview URL in the PR description
         uses: nemolize/actions/upsert@v1.5.0
         with:
           marker: preview-url
-          body: "Version Preview URL: ${{ steps.deploy.outputs.deployment-url || '⚠️ no URL returned — is the workers.dev subdomain enabled?' }}"
+          body: "Version Preview URL: ${{ steps.preview.outputs.url || '⚠️ no URL returned — is the workers.dev subdomain enabled?' }}"
 
       - if: ${{ failure() && github.event_name == 'pull_request' }}
         name: Show error message in the PR description
