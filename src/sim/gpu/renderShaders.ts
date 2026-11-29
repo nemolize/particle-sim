@@ -5,7 +5,7 @@ const f = (value: number): string => value.toPrecision(9);
 
 export const BACKGROUND = { r: 0.04, g: 0.06, b: 0.1, a: 1 };
 
-const KERNEL_SPACINGS = 2.5;
+const KERNEL_SPACINGS = 2;
 /** Field value deep inside a body, from the kernel's integral over the particle density. */
 const INTERIOR = (Math.PI * KERNEL_SPACINGS ** 2) / 3;
 
@@ -59,8 +59,8 @@ export const COMPOSITE_SHADER = /* wgsl */ `
 @group(0) @binding(1) var smoothly: sampler;
 
 const INTERIOR: f32 = ${f(INTERIOR)};
-const THRESHOLD: f32 = ${f(INTERIOR * 0.25)};
-const EDGE: f32 = ${f(INTERIOR * 0.12)};
+const THRESHOLD: f32 = ${f(INTERIOR * 0.2)};
+const EDGE: f32 = ${f(INTERIOR * 0.1)};
 const BACKGROUND: vec3f = vec3f(${f(BACKGROUND.r)}, ${f(BACKGROUND.g)}, ${f(BACKGROUND.b)});
 
 @vertex
@@ -74,10 +74,10 @@ fn poolField(c: vec4f) -> f32 {
   return c.r + 4.0 * c.g;
 }
 
-fn body(field: f32, base: vec3f) -> vec4f {
+fn body(field: f32, base: vec3f, thinnest: f32) -> vec4f {
   let coverage = smoothstep(THRESHOLD - EDGE, THRESHOLD + EDGE, field);
-  let depth = smoothstep(THRESHOLD, 0.6 * INTERIOR, field);
-  return vec4f(base * mix(0.7, 1.0, depth), coverage);
+  let thickness = smoothstep(THRESHOLD, 0.6 * INTERIOR, field);
+  return vec4f(base, coverage * mix(thinnest, 1.0, thickness));
 }
 
 @fragment
@@ -87,9 +87,9 @@ fn fragmentMain(@builtin(position) position: vec4f) -> @location(0) vec4f {
   let c = textureSampleLevel(density, smoothly, uv, 0.0);
 
   let fluidSpeed = (c.b + c.a) / max(c.r + c.g, 1e-4);
-  let fluid = body(poolField(c), mix(vec3f(0.12, 0.42, 0.95), vec3f(0.85, 0.97, 1.0), fluidSpeed));
+  let fluid = body(poolField(c), mix(vec3f(0.1, 0.62, 0.85), vec3f(0.75, 0.96, 1.0), fluidSpeed), 0.5);
   let solidSpeed = c.a / max(c.g, 1e-4);
-  let solid = body(c.g, mix(vec3f(0.95, 0.5, 0.1), vec3f(1.0, 0.9, 0.55), solidSpeed));
+  let solid = body(c.g, mix(vec3f(0.95, 0.5, 0.1), vec3f(1.0, 0.9, 0.55), solidSpeed), 1.0);
 
   var colour = mix(BACKGROUND, fluid.rgb, fluid.a);
   colour = mix(colour, solid.rgb, solid.a);
