@@ -3,13 +3,12 @@ import {
   FIXED_POINT_SCALE,
   GRID_ROWS,
   MATERIAL_SOLID,
-  PARTICLE_SPACING,
 } from "../params";
 
 /** A float literal WGSL always parses as `f32`, never as an integer. */
 const f = (value: number): string => value.toPrecision(9);
 
-const COMMON = /* wgsl */ `
+export const COMMON = /* wgsl */ `
 struct Params {
   gravity: vec2f,
   pointer: vec2f,
@@ -196,51 +195,5 @@ fn gridToParticle(@builtin(global_invocation_id) id: vec3u) {
     p.j = max(p.j * (1.0 + params.dt * (c[0][0] + c[1][1])), MIN_DET);
   }
   particles[id.x] = p;
-}
-`;
-
-export const RENDER_SHADER = /* wgsl */ `
-${COMMON}
-
-@group(0) @binding(0) var<storage, read> particles: array<Particle>;
-@group(0) @binding(1) var<uniform> params: Params;
-
-struct Vertex {
-  @builtin(position) position: vec4f,
-  @location(0) corner: vec2f,
-  @location(1) speed: f32,
-  @location(2) @interpolate(flat) solid: f32,
-}
-
-const RADIUS: f32 = ${f(PARTICLE_SPACING * 1.5)};
-
-@vertex
-fn vertexMain(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> Vertex {
-  var corners = array<vec2f, 6>(
-    vec2f(-1.0, -1.0), vec2f(1.0, -1.0), vec2f(-1.0, 1.0),
-    vec2f(-1.0, 1.0), vec2f(1.0, -1.0), vec2f(1.0, 1.0),
-  );
-  let corner = corners[vi];
-  let p = particles[ii];
-  // The domain is [0,width]x[0,1]; clip space is [-1,1]^2 with y up, like the domain.
-  let size = domainSize();
-  let centre = p.x / size * 2.0 - 1.0;
-  var out: Vertex;
-  out.position = vec4f(centre + corner * RADIUS * 2.0 / size, 0.0, 1.0);
-  out.corner = corner;
-  out.speed = length(p.v);
-  out.solid = select(0.0, 1.0, isSolid(p));
-  return out;
-}
-
-@fragment
-fn fragmentMain(in: Vertex) -> @location(0) vec4f {
-  let r = length(in.corner);
-  if (r > 1.0) { discard; }
-  let t = clamp(in.speed / 4.0, 0.0, 1.0);
-  let fluid = mix(vec3f(0.12, 0.42, 0.95), vec3f(0.85, 0.97, 1.0), t);
-  let solid = mix(vec3f(0.95, 0.5, 0.1), vec3f(1.0, 0.9, 0.55), t);
-  let colour = mix(fluid, solid, in.solid);
-  return vec4f(colour * (1.0 - 0.25 * r * r), 1.0);
 }
 `;

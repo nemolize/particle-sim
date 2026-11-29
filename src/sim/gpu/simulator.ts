@@ -7,12 +7,12 @@ import { countParticles, createParticles } from "../scenes";
 import { type Stats, summarize } from "../stats";
 import { substepsFor } from "../timestep";
 import { packUniforms, type Pointer, UNIFORM_BYTES } from "../uniforms";
-import { COMPUTE_SHADER, RENDER_SHADER } from "./shaders";
+import { Renderer } from "./renderer";
+import { COMPUTE_SHADER } from "./shaders";
 
 const WORKGROUP_SIZE = 64;
 const FLOAT_BYTES = 4;
 const CELL_VALUES = 3;
-const BACKGROUND = { r: 0.04, g: 0.06, b: 0.1, a: 1 };
 
 const workgroups = (items: number): number => Math.ceil(items / WORKGROUP_SIZE);
 
@@ -23,7 +23,7 @@ interface Scenario {
   particles: GPUBuffer;
   staging: GPUBuffer;
   computeGroup: GPUBindGroup;
-  renderGroup: GPUBindGroup;
+  densityGroup: GPUBindGroup;
 }
 
 type Pipelines = Record<
@@ -39,7 +39,7 @@ interface Resources {
   gridVelocity: GPUBuffer;
   computeLayout: GPUBindGroupLayout;
   pipelines: Pipelines;
-  renderPipeline: GPURenderPipeline;
+  renderer: Renderer;
 }
 
 /** Owns the WebGPU device and runs the MLS-MPM solver and its renderer on it. */
@@ -57,7 +57,7 @@ export class Simulator {
   private readonly gridVelocity: GPUBuffer;
   private readonly computeLayout: GPUBindGroupLayout;
   private readonly pipelines: Pipelines;
-  private readonly renderPipeline: GPURenderPipeline;
+  private readonly renderer: Renderer;
 
   private constructor(resources: Resources, gridColumns: number) {
     this.gridColumns = gridColumns;
@@ -68,7 +68,7 @@ export class Simulator {
     this.gridVelocity = resources.gridVelocity;
     this.computeLayout = resources.computeLayout;
     this.pipelines = resources.pipelines;
-    this.renderPipeline = resources.renderPipeline;
+    this.renderer = resources.renderer;
   }
 
   /**
@@ -131,17 +131,7 @@ export class Simulator {
         compute: { module: computeModule, entryPoint },
       });
 
-    const renderModule = device.createShaderModule({ code: RENDER_SHADER });
-    const renderPipeline = device.createRenderPipeline({
-      layout: "auto",
-      vertex: { module: renderModule, entryPoint: "vertexMain" },
-      fragment: {
-        module: renderModule,
-        entryPoint: "fragmentMain",
-        targets: [{ format }],
-      },
-      primitive: { topology: "triangle-list" },
-    });
+    const renderer = new Renderer(device, format);
 
     return new Simulator(
       {
@@ -157,7 +147,7 @@ export class Simulator {
           updateGrid: pipeline("updateGrid"),
           gridToParticle: pipeline("gridToParticle"),
         },
-        renderPipeline,
+        renderer,
       },
       gridColumns,
     );
@@ -202,20 +192,14 @@ export class Simulator {
         { binding: 3, resource: { buffer: this.gridVelocity } },
       ],
     });
-    const renderGroup = this.device.createBindGroup({
-      layout: this.renderPipeline.getBindGroupLayout(0),
-      entries: [
-        { binding: 0, resource: { buffer: particles } },
-        { binding: 1, resource: { buffer: this.uniforms } },
-      ],
-    });
+    const densityGroup = this.renderer.densityGroup(particles, this.uniforms);
     this.scenario = {
       count,
       columns: this.gridColumns,
       particles,
       staging,
       computeGroup,
-      renderGroup,
+      densityGroup,
     };
   }
 
@@ -258,20 +242,12 @@ export class Simulator {
       pass.end();
     }
 
-    const render = encoder.beginRenderPass({
-      colorAttachments: [
-        {
-          view: this.context.getCurrentTexture().createView(),
-          clearValue: BACKGROUND,
-          loadOp: "clear",
-          storeOp: "store",
-        },
-      ],
-    });
-    render.setPipeline(this.renderPipeline);
-    render.setBindGroup(0, scenario.renderGroup);
-    render.draw(6, scenario.count);
-    render.end();
+    this.renderer.encode(
+      encoder,
+      this.context.getCurrentTexture(),
+      scenario.densityGroup,
+      scenario.count,
+    );
 
     const read = options.readStats && !this.reading;
     if (read) {
@@ -311,6 +287,7 @@ export class Simulator {
   destroy(): void {
     this.scenario?.particles.destroy();
     this.scenario?.staging.destroy();
+    this.renderer.destroy();
     this.uniforms.destroy();
     this.grid.destroy();
     this.gridVelocity.destroy();
