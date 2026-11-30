@@ -11,6 +11,7 @@ const INITIAL_STATS: Stats = {
   meanHeight: 0,
   maxSpeed: 0,
   solidArea: 0,
+  voidShare: 0,
   healthy: true,
 };
 

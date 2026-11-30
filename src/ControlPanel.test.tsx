@@ -11,6 +11,7 @@ const STATS: Stats = {
   meanHeight: 0.25,
   maxSpeed: 2,
   solidArea: 0.04,
+  voidShare: 0.125,
   healthy: true,
 };
 
@@ -103,6 +104,7 @@ it("shows the statistics and flags a diverged run", () => {
   expect(stats).toHaveTextContent("1234");
   expect(stats).toHaveTextContent("0.250");
   expect(stats).toHaveTextContent("0.040");
+  expect(stats).toHaveTextContent("Void share0.125");
   expect(stats).toHaveTextContent("Stable");
 });
 

@@ -1,5 +1,6 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
 
+import { SCENES, STIFFNESS_RANGE } from "../src/settings";
 import { SENSOR_G } from "../src/sim/motion";
 import { PARTICLE_SPACING } from "../src/sim/params";
 import { createParticles } from "../src/sim/scenes";
@@ -255,6 +256,25 @@ test("should leave a solid block at rest when attract is pressed out of its reac
 
   expect(peakSpeed).toBeLessThan(RESTING_SPEED_CEILING);
 });
+
+const MAX_FLUID_STIFFNESS = String(STIFFNESS_RANGE.max);
+const ALL_SCENES_TIMEOUT_MS = 60_000;
+const STABLE_READS_AT_MAX_STIFFNESS = 6;
+
+for (const scene of SCENES) {
+  test(`should stay stable in the ${scene} scene at the highest fluid stiffness`, async ({
+    page,
+  }) => {
+    test.setTimeout(ALL_SCENES_TIMEOUT_MS);
+    const stats = await startScene(page, scene);
+    await page.getByLabel(/Fluid stiffness/).fill(MAX_FLUID_STIFFNESS);
+    await page.getByRole("button", { name: "Reset" }).click();
+
+    await expect
+      .poll(stableReads(stats), { intervals: [500], timeout: 30_000 })
+      .toBeGreaterThanOrEqual(STABLE_READS_AT_MAX_STIFFNESS);
+  });
+}
 
 const GRAVITY_TEST_TIMEOUT_MS = 60_000;
 const SPIKE_COUNT = 10;
