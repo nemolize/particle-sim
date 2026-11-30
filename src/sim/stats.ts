@@ -1,5 +1,8 @@
 import { at } from "./array";
 import {
+  DRAW_THRESHOLD,
+  ENCLOSURE_SPACINGS,
+  KERNEL_SPACINGS,
   MATERIAL_SOLID,
   OFFSET_F,
   OFFSET_MATERIAL,
@@ -16,9 +19,55 @@ export interface Stats {
   maxSpeed: number;
   /** Current area of the solid particles, Σ det(F) × spacing²; 0 without solids. */
   solidArea: number;
+  /** Empty samples enclosed by dense ones on both sides, as a share of the body. */
+  voidShare: number;
   /** False once any value is not finite or a particle has left the domain. */
   healthy: boolean;
 }
+
+export const voidShare = (data: Float32Array, width: number): number => {
+  const columns = Math.floor(width / PARTICLE_SPACING) + 1;
+  const rows = Math.floor(1 / PARTICLE_SPACING) + 1;
+  const density = new Float32Array(columns * rows);
+  const reach = KERNEL_SPACINGS;
+  const count = data.length / PARTICLE_STRIDE;
+  for (let i = 0; i < count; i++) {
+    const px = at(data, i * PARTICLE_STRIDE + OFFSET_X) / PARTICLE_SPACING;
+    const py = at(data, i * PARTICLE_STRIDE + OFFSET_X + 1) / PARTICLE_SPACING;
+    if (!(px >= 0 && py >= 0 && px < columns && py < rows)) continue;
+    for (let y = Math.ceil(py - reach); y <= Math.floor(py + reach); y++) {
+      for (let x = Math.ceil(px - reach); x <= Math.floor(px + reach); x++) {
+        if (x < 0 || y < 0 || x >= columns || y >= rows) continue;
+        const r2 = ((x - px) ** 2 + (y - py) ** 2) / reach ** 2;
+        if (r2 >= 1) continue;
+        density[y * columns + x] = at(density, y * columns + x) + (1 - r2) ** 2;
+      }
+    }
+  }
+  const dense = (x: number, y: number): boolean =>
+    x >= 0 &&
+    y >= 0 &&
+    x < columns &&
+    y < rows &&
+    at(density, y * columns + x) >= DRAW_THRESHOLD;
+  let body = 0;
+  let voids = 0;
+  const gap = ENCLOSURE_SPACINGS;
+  for (let y = 0; y < rows; y++) {
+    for (let x = 0; x < columns; x++) {
+      if (dense(x, y)) {
+        body++;
+      } else if (
+        (dense(x - gap, y) && dense(x + gap, y)) ||
+        (dense(x, y - gap) && dense(x, y + gap))
+      ) {
+        body++;
+        voids++;
+      }
+    }
+  }
+  return body === 0 ? 0 : voids / body;
+};
 
 /** Summarise a read-back particle buffer. */
 export const summarize = (data: Float32Array, width: number): Stats => {
@@ -60,6 +109,7 @@ export const summarize = (data: Float32Array, width: number): Stats => {
     meanHeight: count === 0 ? 0 : heightSum / count,
     maxSpeed,
     solidArea,
+    voidShare: voidShare(data, width),
     healthy,
   };
 };

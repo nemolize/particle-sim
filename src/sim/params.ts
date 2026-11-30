@@ -19,6 +19,16 @@ const PARTICLES_PER_CELL_SIDE = 2;
 export const PARTICLE_SPACING = CELL_SIZE / PARTICLES_PER_CELL_SIDE;
 
 /**
+ * The drawn density field is a sum of kernels, one per particle. `voidShare` uses the same
+ * radius and threshold to decide what counts as a void.
+ */
+export const KERNEL_SPACINGS = 2;
+export const KERNEL_RADIUS = PARTICLE_SPACING * KERNEL_SPACINGS;
+export const KERNEL_INTERIOR = (Math.PI * KERNEL_SPACINGS ** 2) / 3;
+export const DRAW_THRESHOLD = 0.2 * KERNEL_INTERIOR;
+export const ENCLOSURE_SPACINGS = 3;
+
+/**
  * Floats per particle, matching the WGSL `Particle` struct: x(2) v(2) C(4) J(1)
  * material(1) F(4), matrices column-major. A fluid ignores F, a solid ignores J.
  */
@@ -36,3 +46,11 @@ export const MATERIAL_SOLID = 1;
 export const POINTER_RADIUS = 0.12;
 /** Pointer acceleration at its centre, in domain units per second squared. */
 export const POINTER_ACCELERATION = 80;
+
+/** Neighbour bins are one grid cell wide; a bin keeps this many fluid particles and ignores the rest. */
+export const BIN_CAPACITY = 16;
+export const SHIFT_REACH_SPACINGS = 2;
+export const SURFACE_REACH_SPACINGS = 4;
+export const BIN_REACH = Math.ceil(
+  SURFACE_REACH_SPACINGS / PARTICLES_PER_CELL_SIDE,
+);

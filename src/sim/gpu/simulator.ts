@@ -2,7 +2,12 @@ import type { Settings } from "@/settings";
 
 import { domainWidthFor } from "../domain";
 import type { Vec2 } from "../motion";
-import { GRID_ROWS, MAX_GRID_COLUMNS, PARTICLE_STRIDE } from "../params";
+import {
+  BIN_CAPACITY,
+  GRID_ROWS,
+  MAX_GRID_COLUMNS,
+  PARTICLE_STRIDE,
+} from "../params";
 import { countParticles, createParticles } from "../scenes";
 import { type Stats, summarize } from "../stats";
 import { substepsFor } from "../timestep";
@@ -21,13 +26,21 @@ interface Scenario {
   /** Columns the particles were last stepped under, the width they are known to fit. */
   columns: number;
   particles: GPUBuffer;
+  shifts: GPUBuffer;
   staging: GPUBuffer;
   computeGroup: GPUBindGroup;
   densityGroup: GPUBindGroup;
 }
 
 type Pipelines = Record<
-  "clearGrid" | "particleToGrid" | "updateGrid" | "gridToParticle",
+  | "clearGrid"
+  | "particleToGrid"
+  | "updateGrid"
+  | "gridToParticle"
+  | "clearBins"
+  | "fillBins"
+  | "chooseShift"
+  | "applyShift",
   GPUComputePipeline
 >;
 
@@ -37,6 +50,8 @@ interface Resources {
   uniforms: GPUBuffer;
   grid: GPUBuffer;
   gridVelocity: GPUBuffer;
+  binCounts: GPUBuffer;
+  binItems: GPUBuffer;
   computeLayout: GPUBindGroupLayout;
   pipelines: Pipelines;
   renderer: Renderer;
@@ -55,6 +70,8 @@ export class Simulator {
   private readonly uniforms: GPUBuffer;
   private readonly grid: GPUBuffer;
   private readonly gridVelocity: GPUBuffer;
+  private readonly binCounts: GPUBuffer;
+  private readonly binItems: GPUBuffer;
   private readonly computeLayout: GPUBindGroupLayout;
   private readonly pipelines: Pipelines;
   private readonly renderer: Renderer;
@@ -66,6 +83,8 @@ export class Simulator {
     this.uniforms = resources.uniforms;
     this.grid = resources.grid;
     this.gridVelocity = resources.gridVelocity;
+    this.binCounts = resources.binCounts;
+    this.binItems = resources.binItems;
     this.computeLayout = resources.computeLayout;
     this.pipelines = resources.pipelines;
     this.renderer = resources.renderer;
@@ -104,6 +123,8 @@ export class Simulator {
     const cells = MAX_GRID_COLUMNS * GRID_ROWS;
     const grid = storage(cells * CELL_VALUES * FLOAT_BYTES);
     const gridVelocity = storage(cells * 2 * FLOAT_BYTES);
+    const binCounts = storage(cells * FLOAT_BYTES);
+    const binItems = storage(cells * BIN_CAPACITY * FLOAT_BYTES);
 
     const entry = (
       binding: number,
@@ -119,6 +140,9 @@ export class Simulator {
         entry(1, "storage"),
         entry(2, "storage"),
         entry(3, "storage"),
+        entry(4, "storage"),
+        entry(5, "storage"),
+        entry(6, "storage"),
       ],
     });
     const computeModule = device.createShaderModule({ code: COMPUTE_SHADER });
@@ -140,12 +164,18 @@ export class Simulator {
         uniforms,
         grid,
         gridVelocity,
+        binCounts,
+        binItems,
         computeLayout,
         pipelines: {
           clearGrid: pipeline("clearGrid"),
           particleToGrid: pipeline("particleToGrid"),
           updateGrid: pipeline("updateGrid"),
           gridToParticle: pipeline("gridToParticle"),
+          clearBins: pipeline("clearBins"),
+          fillBins: pipeline("fillBins"),
+          chooseShift: pipeline("chooseShift"),
+          applyShift: pipeline("applyShift"),
         },
         renderer,
       },
@@ -166,6 +196,7 @@ export class Simulator {
   /** Replace the particles with a fresh copy of the scene. */
   load(scene: Settings["scene"]): void {
     this.scenario?.particles.destroy();
+    this.scenario?.shifts.destroy();
     this.scenario?.staging.destroy();
 
     this.resizedSinceLoad = false;
@@ -179,6 +210,10 @@ export class Simulator {
         GPUBufferUsage.COPY_DST,
     });
     this.device.queue.writeBuffer(particles, 0, data);
+    const shifts = this.device.createBuffer({
+      size: count * 2 * FLOAT_BYTES,
+      usage: GPUBufferUsage.STORAGE,
+    });
     const staging = this.device.createBuffer({
       size: data.byteLength,
       usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST,
@@ -190,6 +225,9 @@ export class Simulator {
         { binding: 1, resource: { buffer: particles } },
         { binding: 2, resource: { buffer: this.grid } },
         { binding: 3, resource: { buffer: this.gridVelocity } },
+        { binding: 4, resource: { buffer: this.binCounts } },
+        { binding: 5, resource: { buffer: this.binItems } },
+        { binding: 6, resource: { buffer: shifts } },
       ],
     });
     const densityGroup = this.renderer.densityGroup(particles, this.uniforms);
@@ -197,6 +235,7 @@ export class Simulator {
       count,
       columns: this.gridColumns,
       particles,
+      shifts,
       staging,
       computeGroup,
       densityGroup,
@@ -239,6 +278,14 @@ export class Simulator {
         pass.setPipeline(this.pipelines.gridToParticle);
         pass.dispatchWorkgroups(workgroups(scenario.count));
       }
+      pass.setPipeline(this.pipelines.clearBins);
+      pass.dispatchWorkgroups(workgroups(cells));
+      pass.setPipeline(this.pipelines.fillBins);
+      pass.dispatchWorkgroups(workgroups(scenario.count));
+      pass.setPipeline(this.pipelines.chooseShift);
+      pass.dispatchWorkgroups(workgroups(scenario.count));
+      pass.setPipeline(this.pipelines.applyShift);
+      pass.dispatchWorkgroups(workgroups(scenario.count));
       pass.end();
     }
 
@@ -286,11 +333,14 @@ export class Simulator {
 
   destroy(): void {
     this.scenario?.particles.destroy();
+    this.scenario?.shifts.destroy();
     this.scenario?.staging.destroy();
     this.renderer.destroy();
     this.uniforms.destroy();
     this.grid.destroy();
     this.gridVelocity.destroy();
+    this.binCounts.destroy();
+    this.binItems.destroy();
     this.device.destroy();
   }
 }

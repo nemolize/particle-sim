@@ -166,6 +166,8 @@ export const ControlPanel = ({
       <dd className="text-right tabular-nums">{stats.maxSpeed.toFixed(2)}</dd>
       <dt>Solid area</dt>
       <dd className="text-right tabular-nums">{stats.solidArea.toFixed(3)}</dd>
+      <dt>Void share</dt>
+      <dd className="text-right tabular-nums">{stats.voidShare.toFixed(3)}</dd>
       <dt>State</dt>
       <dd className="text-right">{stats.healthy ? "Stable" : "Diverged"}</dd>
     </dl>

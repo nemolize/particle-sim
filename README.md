@@ -12,6 +12,7 @@ turns into a smooth surface, so particles never travel back to the CPU for rende
   material, the volume ratio `J` and a 2x2 deformation gradient `F`. Each step
   scatters them to a grid 128 rows tall and as many columns wide as the window's aspect ratio asks, updates the grid, and gathers the result back.
 - **Fluid** — pressure comes from `J` and a stiffness you can change at run time.
+- **Particle shifting** — once per frame, fluid particles are pushed apart from clumps and into the voids beside them, except along the free-surface normal.
 - **Elastic solid** — stress comes from `F` through the fixed corotated model, with
   its own stiffness you can change at run time. Fluid and solid share the grid, so
   they push on each other. Orange particles are solid, blue ones fluid.

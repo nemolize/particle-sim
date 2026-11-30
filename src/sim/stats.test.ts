@@ -1,5 +1,7 @@
 import { expect, it } from "vitest";
 
+import { SCENES } from "@/settings";
+
 import {
   MATERIAL_SOLID,
   OFFSET_F,
@@ -9,7 +11,8 @@ import {
   PARTICLE_SPACING,
   PARTICLE_STRIDE,
 } from "./params";
-import { summarize as summarizeIn } from "./stats";
+import { createParticles } from "./scenes";
+import { summarize as summarizeIn, voidShare } from "./stats";
 
 const summarize = (data: Float32Array) => summarizeIn(data, 1);
 
@@ -58,6 +61,7 @@ it("reports an empty buffer as healthy and flat", () => {
     meanHeight: 0,
     maxSpeed: 0,
     solidArea: 0,
+    voidShare: 0,
     healthy: true,
   });
 });
@@ -145,4 +149,79 @@ it("accepts a particle beyond the unit square when the domain is wider", () => {
   const data = buffer([{ x: 1.5, y: 0.5 }]);
   expect(summarizeIn(data, 2).healthy).toBe(true);
   expect(summarizeIn(data, 1).healthy).toBe(false);
+});
+
+const lattice = (
+  columns: number,
+  rows: number,
+  skip = (_x: number, _y: number) => false,
+) => {
+  const particles = [];
+  for (let y = 0; y < rows; y++) {
+    for (let x = 0; x < columns; x++) {
+      if (skip(x, y)) continue;
+      particles.push({
+        x: 0.2 + x * PARTICLE_SPACING,
+        y: 0.2 + y * PARTICLE_SPACING,
+      });
+    }
+  }
+  return buffer(particles);
+};
+
+it("reads an evenly packed lattice as having no voids", () => {
+  expect(voidShare(lattice(30, 30), 1)).toBe(0);
+});
+
+it("reads a lattice with a hole punched in it as having voids", () => {
+  const hole = (x: number, y: number) => Math.hypot(x - 15, y - 15) < 3;
+  expect(voidShare(lattice(30, 30, hole), 1)).toBeGreaterThan(0.01);
+});
+
+it("reads a narrow gap between two bodies as a void and a wide one as outside", () => {
+  const gap = (width: number) => (x: number) => x >= 10 && x < 10 + width;
+  expect(voidShare(lattice(30, 30, gap(4)), 1)).toBeGreaterThan(0.01);
+  expect(voidShare(lattice(30, 30, gap(12)), 1)).toBe(0);
+});
+
+it("reads no particles as having no voids", () => {
+  expect(voidShare(new Float32Array(0), 1)).toBe(0);
+});
+
+it.each(SCENES)("reads the initial %s scene as having no voids", (scene) => {
+  expect(voidShare(createParticles(scene, 1.5), 1.5)).toBeLessThan(0.001);
+});
+
+it("counts particles at the domain edges and ignores ones outside it", () => {
+  const edge = (x: number, y: number) => x < 5 && y >= 10 && y < 16;
+  const lattice = [];
+  for (let y = 0; y < 30; y++) {
+    for (let x = 0; x < 30; x++) {
+      if (edge(x, y)) continue;
+      lattice.push({ x: x * PARTICLE_SPACING, y: y * PARTICLE_SPACING });
+    }
+  }
+  const strays = [
+    { x: Number.NaN, y: 0.5 },
+    { x: 5, y: 0.5 },
+    { x: -5, y: 0.5 },
+  ];
+  const alone = voidShare(buffer(lattice), 1);
+  expect(alone).toBeGreaterThan(0);
+  expect(voidShare(buffer([...lattice, ...strays]), 1)).toBe(alone);
+});
+
+it("reads a void beside the domain edge", () => {
+  const edge = (x: number, y: number) => x < 5 && y >= 10 && y < 16;
+  const data = (() => {
+    const particles = [];
+    for (let y = 0; y < 30; y++) {
+      for (let x = 0; x < 30; x++) {
+        if (edge(x, y)) continue;
+        particles.push({ x: x * PARTICLE_SPACING, y: y * PARTICLE_SPACING });
+      }
+    }
+    return buffer(particles);
+  })();
+  expect(voidShare(data, 1)).toBeGreaterThan(0);
 });
