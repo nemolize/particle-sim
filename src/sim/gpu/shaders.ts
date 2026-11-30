@@ -1,8 +1,12 @@
 import {
+  BIN_CAPACITY,
   CELL_SIZE,
   FIXED_POINT_SCALE,
   GRID_ROWS,
   MATERIAL_SOLID,
+  PARTICLE_SPACING,
+  SHIFT_REACH_SPACINGS,
+  SURFACE_REACH_SPACINGS,
 } from "../params";
 
 /** A float literal WGSL always parses as `f32`, never as an integer. */
@@ -54,6 +58,9 @@ ${COMMON}
 // Per cell: mass, momentum x, momentum y, as fixed-point i32 so atomicAdd can sum them.
 @group(0) @binding(2) var<storage, read_write> grid: array<atomic<i32>>;
 @group(0) @binding(3) var<storage, read_write> gridVelocity: array<vec2f>;
+@group(0) @binding(4) var<storage, read_write> binCounts: array<atomic<u32>>;
+@group(0) @binding(5) var<storage, read_write> binItems: array<u32>;
+@group(0) @binding(6) var<storage, read_write> shifts: array<vec2f>;
 
 // A window resize can narrow the domain under particles; keep the 3x3 stencil inside the grid.
 fn insideDomain(x: vec2f) -> vec2f {
@@ -195,5 +202,88 @@ fn gridToParticle(@builtin(global_invocation_id) id: vec3u) {
     p.j = max(p.j * (1.0 + params.dt * (c[0][0] + c[1][1])), MIN_DET);
   }
   particles[id.x] = p;
+}
+
+const BIN_CAPACITY: u32 = ${String(BIN_CAPACITY)}u;
+const SHIFT_REACH: f32 = ${f(SHIFT_REACH_SPACINGS * PARTICLE_SPACING)};
+const SURFACE_REACH: f32 = ${f(SURFACE_REACH_SPACINGS * PARTICLE_SPACING)};
+// Chosen empirically, no fixed source: the share of the neighbour push applied per frame, and its cap per frame.
+const SHIFT_STRENGTH: f32 = 1.0;
+const SHIFT_CAP: f32 = ${f(PARTICLE_SPACING)};
+const SURFACE_FROM: f32 = 0.15;
+const SURFACE_TO: f32 = 0.3;
+
+fn binOf(x: vec2f) -> u32 {
+  let cell = vec2u(floor(x * INV_DX));
+  return cell.y * params.gridColumns + cell.x;
+}
+
+@compute @workgroup_size(64)
+fn clearBins(@builtin(global_invocation_id) id: vec3u) {
+  if (id.x >= params.gridColumns * ROWS) { return; }
+  atomicStore(&binCounts[id.x], 0u);
+}
+
+@compute @workgroup_size(64)
+fn fillBins(@builtin(global_invocation_id) id: vec3u) {
+  if (id.x >= params.count) { return; }
+  let p = particles[id.x];
+  if (isSolid(p)) { return; }
+  let bin = binOf(insideDomain(p.x));
+  let slot = atomicAdd(&binCounts[bin], 1u);
+  if (slot < BIN_CAPACITY) { binItems[bin * BIN_CAPACITY + slot] = id.x; }
+}
+
+@compute @workgroup_size(64)
+fn chooseShift(@builtin(global_invocation_id) id: vec3u) {
+  if (id.x >= params.count) { return; }
+  let p = particles[id.x];
+  shifts[id.x] = vec2f(0.0);
+  if (isSolid(p)) { return; }
+
+  let bin = vec2i(floor(insideDomain(p.x) * INV_DX));
+  var push = vec2f(0.0);
+  var toward = vec2f(0.0);
+  var near = 0.0;
+  var wide = 0.0;
+  for (var a = -2; a <= 2; a++) {
+    for (var b = -2; b <= 2; b++) {
+      let neighbour = u32(bin.y + b) * params.gridColumns + u32(bin.x + a);
+      let n = min(atomicLoad(&binCounts[neighbour]), BIN_CAPACITY);
+      for (var k = 0u; k < n; k++) {
+        let j = binItems[neighbour * BIN_CAPACITY + k];
+        if (j == id.x) { continue; }
+        let offset = particles[j].x - p.x;
+        let d = length(offset);
+        if (d >= SURFACE_REACH || d < 1e-7) { continue; }
+        let far = 1.0 - d / SURFACE_REACH;
+        toward += far * far * offset;
+        wide += far * far;
+        if (d < SHIFT_REACH) {
+          let w = (1.0 - d / SHIFT_REACH) * (1.0 - d / SHIFT_REACH);
+          push -= w * offset / d;
+          near += w;
+        }
+      }
+    }
+  }
+  if (near <= 0.0) { return; }
+
+  var shift = SHIFT_STRENGTH * SHIFT_REACH * push;
+  let lean = length(toward) / (wide * SURFACE_REACH);
+  let surface = smoothstep(SURFACE_FROM, SURFACE_TO, lean);
+  if (lean > 1e-6) {
+    let normal = -toward / length(toward);
+    shift -= surface * dot(shift, normal) * normal;
+  }
+  let size = length(shift);
+  if (size > SHIFT_CAP) { shift *= SHIFT_CAP / size; }
+  shifts[id.x] = shift;
+}
+
+@compute @workgroup_size(64)
+fn applyShift(@builtin(global_invocation_id) id: vec3u) {
+  if (id.x >= params.count) { return; }
+  particles[id.x].x = insideDomain(particles[id.x].x + shifts[id.x]);
 }
 `;

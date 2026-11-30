@@ -2,7 +2,7 @@ import { expect, type Locator, type Page, test } from "@playwright/test";
 
 import { SCENES, STIFFNESS_RANGE } from "../src/settings";
 import { SENSOR_G } from "../src/sim/motion";
-import { PARTICLE_SPACING } from "../src/sim/params";
+import { PARTICLE_SPACING, REFERENCE_STIFFNESS } from "../src/sim/params";
 import { createParticles } from "../src/sim/scenes";
 import { summarize } from "../src/sim/stats";
 import { isPreviewTarget } from "./target";
@@ -275,6 +275,45 @@ for (const scene of SCENES) {
       .toBeGreaterThanOrEqual(STABLE_READS_AT_MAX_STIFFNESS);
   });
 }
+
+const REFERENCE_FLUID_STIFFNESS = String(REFERENCE_STIFFNESS);
+
+for (const scene of SCENES) {
+  test(`should stay stable in the ${scene} scene at the reference fluid stiffness`, async ({
+    page,
+  }) => {
+    test.setTimeout(ALL_SCENES_TIMEOUT_MS);
+    const stats = await startScene(page, scene);
+    await page.getByLabel(/Fluid stiffness/).fill(REFERENCE_FLUID_STIFFNESS);
+    await page.getByRole("button", { name: "Reset" }).click();
+
+    await expect
+      .poll(stableReads(stats), { intervals: [500], timeout: 30_000 })
+      .toBeGreaterThanOrEqual(STABLE_READS_AT_MAX_STIFFNESS);
+  });
+}
+
+const VOID_WINDOW_MS = 5_000;
+const VOID_SHARE_CEILING = 0.012;
+
+test("should keep few voids in the dam break at the reference fluid stiffness", async ({
+  page,
+}) => {
+  test.setTimeout(ALL_SCENES_TIMEOUT_MS);
+  const stats = await startScene(page, "dam");
+  await page.getByLabel(/Fluid stiffness/).fill(REFERENCE_FLUID_STIFFNESS);
+  await page.getByRole("button", { name: "Reset" }).click();
+
+  const reads: number[] = [];
+  const windowEnd = Date.now() + VOID_WINDOW_MS;
+  while (Date.now() < windowEnd) {
+    reads.push(await readStat(stats, "Void share"));
+  }
+  await expect(stats).toContainText("Stable");
+
+  const mean = reads.reduce((sum, value) => sum + value, 0) / reads.length;
+  expect(mean).toBeLessThan(VOID_SHARE_CEILING);
+});
 
 const GRAVITY_TEST_TIMEOUT_MS = 60_000;
 const SPIKE_COUNT = 10;

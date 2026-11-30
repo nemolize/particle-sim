@@ -46,3 +46,10 @@ export const MATERIAL_SOLID = 1;
 export const POINTER_RADIUS = 0.12;
 /** Pointer acceleration at its centre, in domain units per second squared. */
 export const POINTER_ACCELERATION = 80;
+
+/** Neighbour bins are one grid cell wide; a bin keeps this many fluid particles and ignores the rest. */
+export const BIN_CAPACITY = 16;
+/** Reach of the shifting push, in particle spacings; one bin each way around a particle covers it. */
+export const SHIFT_REACH_SPACINGS = 2;
+/** Reach of the free-surface test, in particle spacings; two bins each way around a particle cover it. */
+export const SURFACE_REACH_SPACINGS = 4;

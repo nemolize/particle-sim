@@ -1,6 +1,5 @@
 import {
   DRAW_THRESHOLD,
-  ENCLOSURE_SPACINGS,
   KERNEL_INTERIOR,
   KERNEL_RADIUS,
   PARTICLE_SPACING,
@@ -12,6 +11,8 @@ const f = (value: number): string => value.toPrecision(9);
 export const BACKGROUND = { r: 0.04, g: 0.06, b: 0.1, a: 1 };
 
 export const DENSITY_DOWNSCALE = 2;
+
+const FOAM_REACH_SPACINGS = 3;
 
 /** Pass 1: kernels add up into a density field. r/g fluid/solid density, b/a the same weighted by speed. */
 export const DENSITY_SHADER = /* wgsl */ `
@@ -66,10 +67,9 @@ export const COMPOSITE_SHADER = /* wgsl */ `
 const INTERIOR: f32 = ${f(KERNEL_INTERIOR)};
 const THRESHOLD: f32 = ${f(DRAW_THRESHOLD)};
 const EDGE: f32 = ${f(KERNEL_INTERIOR * 0.06)};
-const FILL_STRENGTH: f32 = 0.9;
 const FOAM_STRENGTH: f32 = 0.9;
 const FOAM: vec3f = vec3f(0.93, 0.98, 1.0);
-const FILL_REACH: f32 = ${f(PARTICLE_SPACING * ENCLOSURE_SPACINGS)};
+const FOAM_REACH: f32 = ${f(PARTICLE_SPACING * FOAM_REACH_SPACINGS)};
 const BACKGROUND: vec3f = vec3f(${f(BACKGROUND.r)}, ${f(BACKGROUND.g)}, ${f(BACKGROUND.b)});
 
 @vertex
@@ -78,28 +78,22 @@ fn vertexMain(@builtin(vertex_index) vi: u32) -> @builtin(position) vec4f {
   return vec4f(corner * 2.0 - 1.0, 0.0, 1.0);
 }
 
-// Where the pool is: the solid counts up to fourfold, so the pool closes the gap the solver keeps open around a
-// solid, but only where there is fluid, so a dry solid gets no water-coloured rim.
 fn poolField(c: vec4f) -> f32 {
-  return c.r + min(4.0 * c.g, 16.0 * c.r);
+  return c.r + min(c.g, 4.0 * c.r);
 }
 
 fn poolAt(uv: vec2f) -> f32 {
   return poolField(textureSampleLevel(density, smoothly, uv, 0.0));
 }
 
-// x: the pool with small voids closed, since the solver leaves them in moving water: a pixel with water on both
-// sides, left and right or above and below, counts as water. y: the density averaged over that neighbourhood.
-fn poolShape(uv: vec2f, centre: f32) -> vec2f {
+fn poolAverage(uv: vec2f, centre: f32) -> f32 {
   let dims = vec2f(textureDimensions(density));
-  let reach = vec2f(FILL_REACH * dims.y / dims.x, FILL_REACH);
-  let ring = vec4f(
-    poolAt(uv - vec2f(reach.x, 0.0)), poolAt(uv + vec2f(reach.x, 0.0)),
-    poolAt(uv - vec2f(0.0, reach.y)), poolAt(uv + vec2f(0.0, reach.y)),
-  );
-  let between = max(min(ring.x, ring.y), min(ring.z, ring.w));
-  let filled = max(centre, FILL_STRENGTH * between * smoothstep(0.3 * INTERIOR, 0.5 * INTERIOR, between));
-  return vec2f(filled, (centre + ring.x + ring.y + ring.z + ring.w) / 5.0);
+  let reach = vec2f(FOAM_REACH * dims.y / dims.x, FOAM_REACH);
+  return (
+    centre
+    + poolAt(uv - vec2f(reach.x, 0.0)) + poolAt(uv + vec2f(reach.x, 0.0))
+    + poolAt(uv - vec2f(0.0, reach.y)) + poolAt(uv + vec2f(0.0, reach.y))
+  ) / 5.0;
 }
 
 fn body(field: f32, base: vec3f) -> vec4f {
@@ -112,10 +106,10 @@ fn fragmentMain(@builtin(position) position: vec4f) -> @location(0) vec4f {
   let c = textureSampleLevel(density, smoothly, uv, 0.0);
 
   let poolSpeed = (c.b + c.a) / max(c.r + c.g, 1e-4);
-  let pool = poolShape(uv, poolField(c));
-  let foam = 1.0 - smoothstep(0.5 * INTERIOR, INTERIOR, pool.y);
+  let pool = poolField(c);
+  let foam = 1.0 - smoothstep(0.5 * INTERIOR, INTERIOR, poolAverage(uv, pool));
   let water = mix(vec3f(0.06, 0.5, 0.82), vec3f(0.9, 0.99, 1.0), poolSpeed);
-  let fluid = body(pool.x, mix(water, FOAM, FOAM_STRENGTH * foam));
+  let fluid = body(pool, mix(water, FOAM, FOAM_STRENGTH * foam));
   let solidSpeed = c.a / max(c.g, 1e-4);
   let solid = body(c.g, mix(vec3f(0.95, 0.5, 0.1), vec3f(1.0, 0.9, 0.55), solidSpeed));
 
