@@ -19,6 +19,16 @@ const PARTICLES_PER_CELL_SIDE = 2;
 export const PARTICLE_SPACING = CELL_SIZE / PARTICLES_PER_CELL_SIDE;
 
 /**
+ * The drawn density field is a sum of kernels, one per particle. The same kernel and threshold
+ * define a void in `voidShare`, so what the statistics call a void is what the picture shows.
+ */
+export const KERNEL_SPACINGS = 2;
+export const KERNEL_RADIUS = PARTICLE_SPACING * KERNEL_SPACINGS;
+export const KERNEL_INTERIOR = (Math.PI * KERNEL_SPACINGS ** 2) / 3;
+export const DRAW_THRESHOLD = 0.2 * KERNEL_INTERIOR;
+export const ENCLOSURE_SPACINGS = 3;
+
+/**
  * Floats per particle, matching the WGSL `Particle` struct: x(2) v(2) C(4) J(1)
  * material(1) F(4), matrices column-major. A fluid ignores F, a solid ignores J.
  */

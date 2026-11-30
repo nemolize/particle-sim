@@ -1,4 +1,10 @@
-import { PARTICLE_SPACING } from "../params";
+import {
+  DRAW_THRESHOLD,
+  ENCLOSURE_SPACINGS,
+  KERNEL_INTERIOR,
+  KERNEL_RADIUS,
+  PARTICLE_SPACING,
+} from "../params";
 import { COMMON } from "./shaders";
 
 const f = (value: number): string => value.toPrecision(9);
@@ -6,9 +12,6 @@ const f = (value: number): string => value.toPrecision(9);
 export const BACKGROUND = { r: 0.04, g: 0.06, b: 0.1, a: 1 };
 
 export const DENSITY_DOWNSCALE = 2;
-const KERNEL_SPACINGS = 2;
-/** Field value deep inside a body, from the kernel's integral over the particle density. */
-const INTERIOR = (Math.PI * KERNEL_SPACINGS ** 2) / 3;
 
 /** Pass 1: kernels add up into a density field. r/g fluid/solid density, b/a the same weighted by speed. */
 export const DENSITY_SHADER = /* wgsl */ `
@@ -25,7 +28,7 @@ struct Vertex {
 }
 
 const SPEED_FOR_WHITE: f32 = 1.5;
-const RADIUS: f32 = ${f(PARTICLE_SPACING * KERNEL_SPACINGS)};
+const RADIUS: f32 = ${f(KERNEL_RADIUS)};
 
 @vertex
 fn vertexMain(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> Vertex {
@@ -60,13 +63,13 @@ export const COMPOSITE_SHADER = /* wgsl */ `
 @group(0) @binding(0) var density: texture_2d<f32>;
 @group(0) @binding(1) var smoothly: sampler;
 
-const INTERIOR: f32 = ${f(INTERIOR)};
-const THRESHOLD: f32 = ${f(INTERIOR * 0.2)};
-const EDGE: f32 = ${f(INTERIOR * 0.06)};
+const INTERIOR: f32 = ${f(KERNEL_INTERIOR)};
+const THRESHOLD: f32 = ${f(DRAW_THRESHOLD)};
+const EDGE: f32 = ${f(KERNEL_INTERIOR * 0.06)};
 const FILL_STRENGTH: f32 = 0.9;
 const FOAM_STRENGTH: f32 = 0.9;
 const FOAM: vec3f = vec3f(0.93, 0.98, 1.0);
-const FILL_REACH: f32 = ${f(PARTICLE_SPACING * 3)};
+const FILL_REACH: f32 = ${f(PARTICLE_SPACING * ENCLOSURE_SPACINGS)};
 const BACKGROUND: vec3f = vec3f(${f(BACKGROUND.r)}, ${f(BACKGROUND.g)}, ${f(BACKGROUND.b)});
 
 @vertex
