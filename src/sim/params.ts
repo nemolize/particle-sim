@@ -19,8 +19,8 @@ const PARTICLES_PER_CELL_SIDE = 2;
 export const PARTICLE_SPACING = CELL_SIZE / PARTICLES_PER_CELL_SIDE;
 
 /**
- * The drawn density field is a sum of kernels, one per particle. The same kernel and threshold
- * define a void in `voidShare`, so what the statistics call a void is what the picture shows.
+ * The drawn density field is a sum of kernels, one per particle. `voidShare` uses the same
+ * radius and threshold to decide what counts as a void.
  */
 export const KERNEL_SPACINGS = 2;
 export const KERNEL_RADIUS = PARTICLE_SPACING * KERNEL_SPACINGS;
@@ -49,7 +49,8 @@ export const POINTER_ACCELERATION = 80;
 
 /** Neighbour bins are one grid cell wide; a bin keeps this many fluid particles and ignores the rest. */
 export const BIN_CAPACITY = 16;
-/** Reach of the shifting push, in particle spacings; one bin each way around a particle covers it. */
 export const SHIFT_REACH_SPACINGS = 2;
-/** Reach of the free-surface test, in particle spacings; two bins each way around a particle cover it. */
 export const SURFACE_REACH_SPACINGS = 4;
+export const BIN_REACH = Math.ceil(
+  SURFACE_REACH_SPACINGS / PARTICLES_PER_CELL_SIDE,
+);

@@ -67,6 +67,8 @@ export const COMPOSITE_SHADER = /* wgsl */ `
 const INTERIOR: f32 = ${f(KERNEL_INTERIOR)};
 const THRESHOLD: f32 = ${f(DRAW_THRESHOLD)};
 const EDGE: f32 = ${f(KERNEL_INTERIOR * 0.06)};
+// A solid adds to the pool only up to this multiple of the fluid density there, so a dry solid gets no rim.
+const WET_SOLID_SHARE: f32 = 4.0;
 const FOAM_STRENGTH: f32 = 0.9;
 const FOAM: vec3f = vec3f(0.93, 0.98, 1.0);
 const FOAM_REACH: f32 = ${f(PARTICLE_SPACING * FOAM_REACH_SPACINGS)};
@@ -79,7 +81,7 @@ fn vertexMain(@builtin(vertex_index) vi: u32) -> @builtin(position) vec4f {
 }
 
 fn poolField(c: vec4f) -> f32 {
-  return c.r + min(c.g, 4.0 * c.r);
+  return c.r + min(c.g, WET_SOLID_SHARE * c.r);
 }
 
 fn poolAt(uv: vec2f) -> f32 {

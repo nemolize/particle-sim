@@ -193,13 +193,22 @@ it.each(SCENES)("reads the initial %s scene as having no voids", (scene) => {
 });
 
 it("counts particles at the domain edges and ignores ones outside it", () => {
-  const corners = [
-    { x: 0, y: 0 },
-    { x: 1, y: 1 },
+  const edge = (x: number, y: number) => x < 5 && y >= 10 && y < 16;
+  const lattice = [];
+  for (let y = 0; y < 30; y++) {
+    for (let x = 0; x < 30; x++) {
+      if (edge(x, y)) continue;
+      lattice.push({ x: x * PARTICLE_SPACING, y: y * PARTICLE_SPACING });
+    }
+  }
+  const strays = [
     { x: Number.NaN, y: 0.5 },
     { x: 5, y: 0.5 },
+    { x: -5, y: 0.5 },
   ];
-  expect(voidShare(buffer(corners), 1)).toBe(0);
+  const alone = voidShare(buffer(lattice), 1);
+  expect(alone).toBeGreaterThan(0);
+  expect(voidShare(buffer([...lattice, ...strays]), 1)).toBe(alone);
 });
 
 it("reads a void beside the domain edge", () => {

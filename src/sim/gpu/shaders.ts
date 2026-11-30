@@ -1,5 +1,6 @@
 import {
   BIN_CAPACITY,
+  BIN_REACH,
   CELL_SIZE,
   FIXED_POINT_SCALE,
   GRID_ROWS,
@@ -207,11 +208,12 @@ fn gridToParticle(@builtin(global_invocation_id) id: vec3u) {
 const BIN_CAPACITY: u32 = ${String(BIN_CAPACITY)}u;
 const SHIFT_REACH: f32 = ${f(SHIFT_REACH_SPACINGS * PARTICLE_SPACING)};
 const SURFACE_REACH: f32 = ${f(SURFACE_REACH_SPACINGS * PARTICLE_SPACING)};
-// Chosen empirically, no fixed source: the share of the neighbour push applied per frame, and its cap per frame.
+const BIN_REACH: i32 = ${String(BIN_REACH)};
+// Chosen empirically, no fixed source.
 const SHIFT_STRENGTH: f32 = 1.0;
 const SHIFT_CAP: f32 = ${f(PARTICLE_SPACING)};
-const SURFACE_FROM: f32 = 0.15;
-const SURFACE_TO: f32 = 0.3;
+const SURFACE_LEAN_START: f32 = 0.15;
+const SURFACE_LEAN_FULL: f32 = 0.3;
 
 fn binOf(x: vec2f) -> u32 {
   let cell = vec2u(floor(x * INV_DX));
@@ -244,11 +246,13 @@ fn chooseShift(@builtin(global_invocation_id) id: vec3u) {
   let bin = vec2i(floor(insideDomain(p.x) * INV_DX));
   var push = vec2f(0.0);
   var toward = vec2f(0.0);
-  var near = 0.0;
-  var wide = 0.0;
-  for (var a = -2; a <= 2; a++) {
-    for (var b = -2; b <= 2; b++) {
-      let neighbour = u32(bin.y + b) * params.gridColumns + u32(bin.x + a);
+  var pushWeight = 0.0;
+  var surfaceWeight = 0.0;
+  for (var a = -BIN_REACH; a <= BIN_REACH; a++) {
+    for (var b = -BIN_REACH; b <= BIN_REACH; b++) {
+      let cell = bin + vec2i(a, b);
+      if (cell.x < 0 || cell.y < 0 || cell.x >= i32(params.gridColumns) || cell.y >= i32(ROWS)) { continue; }
+      let neighbour = u32(cell.y) * params.gridColumns + u32(cell.x);
       let n = min(atomicLoad(&binCounts[neighbour]), BIN_CAPACITY);
       for (var k = 0u; k < n; k++) {
         let j = binItems[neighbour * BIN_CAPACITY + k];
@@ -256,22 +260,22 @@ fn chooseShift(@builtin(global_invocation_id) id: vec3u) {
         let offset = particles[j].x - p.x;
         let d = length(offset);
         if (d >= SURFACE_REACH || d < 1e-7) { continue; }
-        let far = 1.0 - d / SURFACE_REACH;
-        toward += far * far * offset;
-        wide += far * far;
+        let closeness = 1.0 - d / SURFACE_REACH;
+        toward += closeness * closeness * offset;
+        surfaceWeight += closeness * closeness;
         if (d < SHIFT_REACH) {
           let w = (1.0 - d / SHIFT_REACH) * (1.0 - d / SHIFT_REACH);
           push -= w * offset / d;
-          near += w;
+          pushWeight += w;
         }
       }
     }
   }
-  if (near <= 0.0) { return; }
+  if (pushWeight <= 0.0) { return; }
 
   var shift = SHIFT_STRENGTH * SHIFT_REACH * push;
-  let lean = length(toward) / (wide * SURFACE_REACH);
-  let surface = smoothstep(SURFACE_FROM, SURFACE_TO, lean);
+  let lean = length(toward) / (surfaceWeight * SURFACE_REACH);
+  let surface = smoothstep(SURFACE_LEAN_START, SURFACE_LEAN_FULL, lean);
   if (lean > 1e-6) {
     let normal = -toward / length(toward);
     shift -= surface * dot(shift, normal) * normal;

@@ -19,6 +19,7 @@ export interface Stats {
   maxSpeed: number;
   /** Current area of the solid particles, Σ det(F) × spacing²; 0 without solids. */
   solidArea: number;
+  /** Empty samples enclosed by dense ones on both sides, as a share of the body. */
   voidShare: number;
   /** False once any value is not finite or a particle has left the domain. */
   healthy: boolean;

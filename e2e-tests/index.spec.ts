@@ -258,21 +258,21 @@ test("should leave a solid block at rest when attract is pressed out of its reac
 });
 
 const MAX_FLUID_STIFFNESS = String(STIFFNESS_RANGE.max);
-const ALL_SCENES_TIMEOUT_MS = 60_000;
-const STABLE_READS_AT_MAX_STIFFNESS = 6;
+const FLUID_STIFFNESS_TEST_TIMEOUT_MS = 60_000;
+const STABLE_READS_AFTER_RESET = 6;
 
 for (const scene of SCENES) {
   test(`should stay stable in the ${scene} scene at the highest fluid stiffness`, async ({
     page,
   }) => {
-    test.setTimeout(ALL_SCENES_TIMEOUT_MS);
+    test.setTimeout(FLUID_STIFFNESS_TEST_TIMEOUT_MS);
     const stats = await startScene(page, scene);
     await page.getByLabel(/Fluid stiffness/).fill(MAX_FLUID_STIFFNESS);
     await page.getByRole("button", { name: "Reset" }).click();
 
     await expect
       .poll(stableReads(stats), { intervals: [500], timeout: 30_000 })
-      .toBeGreaterThanOrEqual(STABLE_READS_AT_MAX_STIFFNESS);
+      .toBeGreaterThanOrEqual(STABLE_READS_AFTER_RESET);
   });
 }
 
@@ -282,14 +282,14 @@ for (const scene of SCENES) {
   test(`should stay stable in the ${scene} scene at the reference fluid stiffness`, async ({
     page,
   }) => {
-    test.setTimeout(ALL_SCENES_TIMEOUT_MS);
+    test.setTimeout(FLUID_STIFFNESS_TEST_TIMEOUT_MS);
     const stats = await startScene(page, scene);
     await page.getByLabel(/Fluid stiffness/).fill(REFERENCE_FLUID_STIFFNESS);
     await page.getByRole("button", { name: "Reset" }).click();
 
     await expect
       .poll(stableReads(stats), { intervals: [500], timeout: 30_000 })
-      .toBeGreaterThanOrEqual(STABLE_READS_AT_MAX_STIFFNESS);
+      .toBeGreaterThanOrEqual(STABLE_READS_AFTER_RESET);
   });
 }
 
@@ -299,7 +299,7 @@ const VOID_SHARE_CEILING = 0.012;
 test("should keep few voids in the dam break at the reference fluid stiffness", async ({
   page,
 }) => {
-  test.setTimeout(ALL_SCENES_TIMEOUT_MS);
+  test.setTimeout(FLUID_STIFFNESS_TEST_TIMEOUT_MS);
   const stats = await startScene(page, "dam");
   await page.getByLabel(/Fluid stiffness/).fill(REFERENCE_FLUID_STIFFNESS);
   await page.getByRole("button", { name: "Reset" }).click();
