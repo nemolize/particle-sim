@@ -15,6 +15,7 @@ import {
   OFFSET_X,
   PARTICLE_SPACING,
   PARTICLE_STRIDE,
+  WALL_CELLS,
 } from "./params";
 import { countParticles, createParticles, TILT_ANGLE } from "./scenes";
 
@@ -36,11 +37,11 @@ it.each(
       const base = i * PARTICLE_STRIDE;
       const x = data[base + OFFSET_X] ?? Number.NaN;
       const y = data[base + OFFSET_X + 1] ?? Number.NaN;
-      // The grid zeroes velocity into the outer three cells.
-      expect(x).toBeGreaterThan(3 * CELL_SIZE);
-      expect(x).toBeLessThan(width - 3 * CELL_SIZE);
-      expect(y).toBeGreaterThan(3 * CELL_SIZE);
-      expect(y).toBeLessThan(1 - 3 * CELL_SIZE);
+      const wall = WALL_CELLS * CELL_SIZE;
+      expect(x).toBeGreaterThan(wall);
+      expect(x).toBeLessThan(width - wall);
+      expect(y).toBeGreaterThan(wall);
+      expect(y).toBeLessThan(1 - wall);
       expect(data[base + OFFSET_J]).toBe(1);
       expect([0, 1, 2, 3].map((k) => data[base + OFFSET_F + k])).toEqual([
         1, 0, 0, 1,

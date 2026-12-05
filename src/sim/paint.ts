@@ -8,10 +8,10 @@ import {
   MATERIAL_SOLID,
   MAX_PAINT_CANDIDATES,
   PARTICLE_SPACING,
+  WALL_CELLS,
 } from "./params";
 
-/** The grid zeroes velocity into the outer three cells. */
-const WALL = 3 * CELL_SIZE;
+const WALL = WALL_CELLS * CELL_SIZE;
 
 const TOOL_MATERIAL: Record<Tool, number | undefined> = {
   attract: undefined,
@@ -48,24 +48,23 @@ const lattice = (low: number, high: number, size: number): [number, number] => [
 ];
 
 /**
- * Collects the positions a stroke covers until the solver takes them. Positions sit on
- * the lattice the scenes use; whether one is free is decided on the GPU.
+ * Collects the positions a stroke covers until the solver takes them, offering each once
+ * per stroke so that a held press cannot refill. The GPU decides whether one is free.
  */
 export class Brush {
   private last: (Point & { material: number }) | undefined;
+  private readonly offered = new Set<string>();
   private readonly pending = new Map<string, Candidate>();
 
   start(point: Point, material: number, width: number): void {
     this.last = { x: point.x, y: point.y, material };
+    this.offered.clear();
     this.cover(point, point, material, width);
   }
 
   move(point: Point, width: number): void {
     const { last } = this;
     if (last === undefined) return;
-    if (Math.hypot(point.x - last.x, point.y - last.y) < PARTICLE_SPACING) {
-      return;
-    }
     this.cover(last, point, last.material, width);
     this.last = { x: point.x, y: point.y, material: last.material };
   }
@@ -79,7 +78,7 @@ export class Brush {
     this.pending.clear();
   }
 
-  take(): Float32Array | undefined {
+  take(): Float32Array<ArrayBuffer> | undefined {
     if (this.pending.size === 0) return undefined;
     const count = Math.min(this.pending.size, MAX_PAINT_CANDIDATES);
     const batch = new Float32Array(count * CANDIDATE_STRIDE);
@@ -111,7 +110,10 @@ export class Brush {
           y: (j + 0.5) * PARTICLE_SPACING,
         };
         if (distanceToSegment(point, from, to) > BRUSH_RADIUS) continue;
-        this.pending.set(`${String(i)},${String(j)}`, { ...point, material });
+        const key = `${String(i)},${String(j)}`;
+        if (this.offered.has(key)) continue;
+        this.offered.add(key);
+        this.pending.set(key, { ...point, material });
       }
     }
   }

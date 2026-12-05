@@ -6,6 +6,7 @@ import { FrameMeter, type FrameTiming } from "@/sim/frameMeter";
 import { Simulator } from "@/sim/gpu/simulator";
 import type { Vec2 } from "@/sim/motion";
 import { Brush, materialOf } from "@/sim/paint";
+import { Press } from "@/sim/press";
 import type { Stats } from "@/sim/stats";
 import type { Pointer } from "@/sim/uniforms";
 
@@ -62,7 +63,7 @@ export const SimulationCanvas = ({
     let frameId = 0;
 
     const brush = brushRef.current;
-    let strokeId: number | undefined;
+    const press = new Press(pointerRef.current, brush);
     let gridColumns = 0;
     let relayoutTimer: ReturnType<typeof setTimeout> | undefined;
     const resize = (): void => {
@@ -91,24 +92,19 @@ export const SimulationCanvas = ({
     };
     const onPointerMove = (event: PointerEvent): void => {
       track(event);
-      if (event.pointerId === strokeId) {
-        brush.move(pointerRef.current, domainWidthFor(gridColumns));
-      }
+      press.move(event, domainWidthFor(gridColumns));
     };
     const onPointerDown = (event: PointerEvent): void => {
       canvas.setPointerCapture(event.pointerId);
       track(event);
-      pointerRef.current.pressed = true;
-      const material = materialOf(settingsRef.current.tool);
-      if (material === undefined || !event.isPrimary) return;
-      strokeId = event.pointerId;
-      brush.start(pointerRef.current, material, domainWidthFor(gridColumns));
+      press.down(
+        event,
+        materialOf(settingsRef.current.tool),
+        domainWidthFor(gridColumns),
+      );
     };
     const onPointerUp = (event: PointerEvent): void => {
-      pointerRef.current.pressed = false;
-      if (event.pointerId !== strokeId) return;
-      strokeId = undefined;
-      brush.end();
+      press.up(event);
     };
     canvas.addEventListener("pointerdown", onPointerDown);
     canvas.addEventListener("pointermove", onPointerMove);

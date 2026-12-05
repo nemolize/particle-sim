@@ -13,6 +13,7 @@ import {
   MIN_GRID_COLUMNS,
   PAINT_LIMIT,
   PARTICLE_SPACING,
+  WALL_CELLS,
 } from "./params";
 
 const WIDTH = 1;
@@ -70,12 +71,51 @@ it("covers the whole path of a fast drag without a gap", () => {
   }
 });
 
-it("adds nothing for a pointer that stays within a particle spacing", () => {
+it("offers each position once, however a held pointer jitters", () => {
   const brush = new Brush();
   brush.start({ x: 0.5, y: 0.5 }, MATERIAL_FLUID, WIDTH);
-  takeAll(brush);
-  brush.move({ x: 0.5 + PARTICLE_SPACING / 2, y: 0.5 }, WIDTH);
+  const disc = takeAll(brush).length;
+  const jitter = () => {
+    for (const [dx, dy] of [
+      [1, 0],
+      [-1, 0],
+      [0, 1],
+      [0, -1],
+    ] as const) {
+      brush.move(
+        {
+          x: 0.5 + dx * PARTICLE_SPACING,
+          y: 0.5 + dy * PARTICLE_SPACING,
+        },
+        WIDTH,
+      );
+    }
+  };
+  jitter();
+  // Only the rim the first jitter uncovers is new.
+  expect(takeAll(brush).length).toBeLessThan(disc / 2);
+  jitter();
   expect(brush.take()).toBeUndefined();
+});
+
+it("offers a position again in a new stroke", () => {
+  const brush = new Brush();
+  brush.start({ x: 0.5, y: 0.5 }, MATERIAL_FLUID, WIDTH);
+  const first = takeAll(brush).length;
+  brush.end();
+  brush.start({ x: 0.5, y: 0.5 }, MATERIAL_FLUID, WIDTH);
+  expect(takeAll(brush)).toHaveLength(first);
+});
+
+it("keeps painting through a drag made of tiny steps", () => {
+  const brush = new Brush();
+  brush.start({ x: 0.3, y: 0.5 }, MATERIAL_FLUID, WIDTH);
+  takeAll(brush);
+  for (let x = 0.3; x <= 0.5; x += PARTICLE_SPACING / 4) {
+    brush.move({ x, y: 0.5 }, WIDTH);
+  }
+  const reached = Math.max(...takeAll(brush).map(({ x }) => x));
+  expect(reached).toBeGreaterThan(0.5);
 });
 
 it("adds nothing for a move outside a stroke", () => {
@@ -107,10 +147,11 @@ it.each([
   const points = takeAll(brush);
   expect(points.length).toBeGreaterThan(0);
   for (const { x, y } of points) {
-    expect(x).toBeGreaterThan(3 * CELL_SIZE);
-    expect(x).toBeLessThan(WIDTH - 3 * CELL_SIZE);
-    expect(y).toBeGreaterThan(3 * CELL_SIZE);
-    expect(y).toBeLessThan(1 - 3 * CELL_SIZE);
+    const wall = WALL_CELLS * CELL_SIZE;
+    expect(x).toBeGreaterThan(wall);
+    expect(x).toBeLessThan(WIDTH - wall);
+    expect(y).toBeGreaterThan(wall);
+    expect(y).toBeLessThan(1 - wall);
   }
 });
 
@@ -124,7 +165,7 @@ it("hands out a long stroke in batches of at most the buffer's size", () => {
 });
 
 it("has room for the whole paint limit inside the narrowest domain", () => {
-  const inside = (cells: number) => (cells - 6) * CELL_SIZE;
+  const inside = (cells: number) => (cells - 2 * WALL_CELLS) * CELL_SIZE;
   const room =
     (inside(MIN_GRID_COLUMNS) * inside(GRID_ROWS)) / PARTICLE_SPACING ** 2;
   expect(domainWidthFor(MIN_GRID_COLUMNS)).toBeLessThan(1);

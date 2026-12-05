@@ -36,7 +36,8 @@ from the GPU a few times per second.
 
 Painting adds particles only where there is room, up to a limit per scene, and `Reset`, a scene
 change or a window resize that changes the domain removes them. A painted solid starts to fall at once,
-so one drawn slowly can come apart; drawn while paused, it stays in one piece.
+so one drawn slowly can come apart; drawn while paused, it stays in one piece. A stroke fills each
+spot once, so press again to refill one that has emptied.
 
 On a phone or tablet, tilting the device tilts gravity and shaking it pushes the
 fluid, the canvas acting as a container fixed to the screen. The `Motion` toggle

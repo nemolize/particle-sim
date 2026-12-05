@@ -25,8 +25,8 @@ export class Painter {
     });
   }
 
-  write(batch: Float32Array): void {
-    this.device.queue.writeBuffer(this.candidates, 0, new Float32Array(batch));
+  write(batch: Float32Array<ArrayBuffer>): void {
+    this.device.queue.writeBuffer(this.candidates, 0, batch);
   }
 
   copyCount(encoder: GPUCommandEncoder): void {

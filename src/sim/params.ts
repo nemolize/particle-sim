@@ -1,6 +1,8 @@
 /** The domain is one unit tall and as wide as the window's aspect ratio asks. */
 export const GRID_ROWS = 128;
 export const CELL_SIZE = 1 / GRID_ROWS;
+/** The grid zeroes velocity into the boundary this many cells in from each edge. */
+export const WALL_CELLS = 3;
 /** The narrowest domain, about 0.39 tall units wide, in which every scene still fits inside the walls. */
 export const MIN_GRID_COLUMNS = 50;
 /** Sizes the grid buffer, so the window may be at most four times as wide as tall. */

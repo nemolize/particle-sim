@@ -282,7 +282,7 @@ export class Simulator {
     options: {
       step: boolean;
       readStats: boolean;
-      paint: Float32Array | undefined;
+      paint: Float32Array<ArrayBuffer> | undefined;
     },
   ): Promise<Stats | undefined> {
     const { scenario } = this;
@@ -331,18 +331,7 @@ export class Simulator {
       pass.end();
     }
 
-    if (paint !== undefined) {
-      const pass = encoder.beginComputePass();
-      pass.setBindGroup(0, scenario.computeGroup);
-      pass.setPipeline(this.pipelines.clearBins);
-      pass.dispatchWorkgroups(workgroups(this.gridColumns * GRID_ROWS));
-      pass.setPipeline(this.pipelines.fillOccupancy);
-      pass.dispatchWorkgroups(workgroups(count));
-      pass.setPipeline(this.pipelines.appendPainted);
-      pass.dispatchWorkgroups(1);
-      pass.end();
-      this.painter.copyCount(encoder);
-    }
+    if (paint !== undefined) this.encodePaint(encoder, scenario);
 
     this.renderer.encode(
       encoder,
@@ -391,6 +380,19 @@ export class Simulator {
     } finally {
       this.reading = false;
     }
+  }
+
+  private encodePaint(encoder: GPUCommandEncoder, scenario: Scenario): void {
+    const pass = encoder.beginComputePass();
+    pass.setBindGroup(0, scenario.computeGroup);
+    pass.setPipeline(this.pipelines.clearBins);
+    pass.dispatchWorkgroups(workgroups(this.gridColumns * GRID_ROWS));
+    pass.setPipeline(this.pipelines.fillOccupancy);
+    pass.dispatchWorkgroups(workgroups(scenario.count));
+    pass.setPipeline(this.pipelines.appendPainted);
+    pass.dispatchWorkgroups(1);
+    pass.end();
+    this.painter.copyCount(encoder);
   }
 
   destroy(): void {

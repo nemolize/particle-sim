@@ -10,6 +10,7 @@ import {
   PARTICLES_PER_CELL,
   SHIFT_REACH_SPACINGS,
   SURFACE_REACH_SPACINGS,
+  WALL_CELLS,
 } from "../params";
 
 /** A float literal WGSL always parses as `f32`, never as an integer. */
@@ -44,6 +45,7 @@ const DX: f32 = ${f(CELL_SIZE)};
 const INV_DX: f32 = ${f(GRID_ROWS)};
 const FIXED: f32 = ${f(FIXED_POINT_SCALE)};
 const SOLID: f32 = ${f(MATERIAL_SOLID)};
+const WALL: u32 = ${String(WALL_CELLS)}u;
 
 fn domainSize() -> vec2f {
   return vec2f(f32(params.gridColumns), GRID_F) * DX;
@@ -167,11 +169,10 @@ fn updateGrid(@builtin(global_invocation_id) id: vec3u) {
       v += params.dt * params.pointerAccel * (toPointer / distance) * (1.0 - distance / params.pointerRadius);
     }
 
-    // Three-cell walls: no velocity into the boundary.
     let x = i % params.gridColumns;
     let y = i / params.gridColumns;
-    if ((x < 3u && v.x < 0.0) || (x > params.gridColumns - 3u && v.x > 0.0)) { v.x = 0.0; }
-    if ((y < 3u && v.y < 0.0) || (y > ROWS - 3u && v.y > 0.0)) { v.y = 0.0; }
+    if ((x < WALL && v.x < 0.0) || (x > params.gridColumns - WALL && v.x > 0.0)) { v.x = 0.0; }
+    if ((y < WALL && v.y < 0.0) || (y > ROWS - WALL && v.y > 0.0)) { v.y = 0.0; }
   }
   gridVelocity[i] = v;
 }
