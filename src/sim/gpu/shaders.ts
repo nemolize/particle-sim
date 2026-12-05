@@ -5,7 +5,9 @@ import {
   FIXED_POINT_SCALE,
   GRID_ROWS,
   MATERIAL_SOLID,
+  PAINT_CLEARANCE,
   PARTICLE_SPACING,
+  PARTICLES_PER_CELL,
   SHIFT_REACH_SPACINGS,
   SURFACE_REACH_SPACINGS,
 } from "../params";
@@ -24,6 +26,7 @@ struct Params {
   pointerAccel: f32,
   solidStiffness: f32,
   gridColumns: u32,
+  paintCount: u32,
 }
 
 struct Particle {
@@ -62,6 +65,9 @@ ${COMMON}
 @group(0) @binding(4) var<storage, read_write> binCounts: array<atomic<u32>>;
 @group(0) @binding(5) var<storage, read_write> binItems: array<u32>;
 @group(0) @binding(6) var<storage, read_write> shifts: array<vec2f>;
+// Per candidate: x, y, material, unused.
+@group(0) @binding(7) var<storage, read> candidates: array<vec4f>;
+@group(0) @binding(8) var<storage, read_write> paintedCount: u32;
 
 // A window resize can narrow the domain under particles; keep the 3x3 stencil inside the grid.
 fn insideDomain(x: vec2f) -> vec2f {
@@ -289,5 +295,53 @@ fn chooseShift(@builtin(global_invocation_id) id: vec3u) {
 fn applyShift(@builtin(global_invocation_id) id: vec3u) {
   if (id.x >= params.count) { return; }
   particles[id.x].x = insideDomain(particles[id.x].x + shifts[id.x]);
+}
+
+// Painting bins every particle, solids too, unlike fillBins; the shifting bins are rebuilt next step.
+@compute @workgroup_size(64)
+fn fillOccupancy(@builtin(global_invocation_id) id: vec3u) {
+  if (id.x >= params.count) { return; }
+  let bin = binOf(insideDomain(particles[id.x].x));
+  let slot = atomicAdd(&binCounts[bin], 1u);
+  if (slot < BIN_CAPACITY) { binItems[bin * BIN_CAPACITY + slot] = id.x; }
+}
+
+const PARTICLES_PER_CELL: u32 = ${String(PARTICLES_PER_CELL)}u;
+const PAINT_CLEARANCE: f32 = ${f(PAINT_CLEARANCE)};
+
+fn isFree(x: vec2f) -> bool {
+  if (atomicLoad(&binCounts[binOf(x)]) >= PARTICLES_PER_CELL) { return false; }
+  let bin = vec2i(floor(x * INV_DX));
+  for (var a = -1; a <= 1; a++) {
+    for (var b = -1; b <= 1; b++) {
+      let cell = bin + vec2i(a, b);
+      if (cell.x < 0 || cell.y < 0 || cell.x >= i32(params.gridColumns) || cell.y >= i32(ROWS)) { continue; }
+      let neighbour = u32(cell.y) * params.gridColumns + u32(cell.x);
+      let n = min(atomicLoad(&binCounts[neighbour]), BIN_CAPACITY);
+      for (var k = 0u; k < n; k++) {
+        if (distance(particles[binItems[neighbour * BIN_CAPACITY + k]].x, x) < PAINT_CLEARANCE) { return false; }
+      }
+    }
+  }
+  return true;
+}
+
+// One invocation, so each accepted particle is binned before the next candidate is tested.
+@compute @workgroup_size(1)
+fn appendPainted() {
+  var count = params.count;
+  for (var i = 0u; i < params.paintCount; i++) {
+    if (count >= arrayLength(&particles)) { break; }
+    let candidate = candidates[i];
+    let x = candidate.xy;
+    if (any(x != insideDomain(x)) || !isFree(x)) { continue; }
+    particles[count] = Particle(x, vec2f(0.0), mat2x2f(0.0, 0.0, 0.0, 0.0), 1.0, candidate.z, mat2x2f(1.0, 0.0, 0.0, 1.0));
+    let bin = binOf(x);
+    let slot = atomicLoad(&binCounts[bin]);
+    binItems[bin * BIN_CAPACITY + slot] = count;
+    atomicStore(&binCounts[bin], slot + 1u);
+    count++;
+  }
+  paintedCount = count;
 }
 `;

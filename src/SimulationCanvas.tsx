@@ -5,6 +5,7 @@ import { domainWidthFor, gridColumnsFor } from "@/sim/domain";
 import { FrameMeter, type FrameTiming } from "@/sim/frameMeter";
 import { Simulator } from "@/sim/gpu/simulator";
 import type { Vec2 } from "@/sim/motion";
+import { Brush, materialOf } from "@/sim/paint";
 import type { Stats } from "@/sim/stats";
 import type { Pointer } from "@/sim/uniforms";
 
@@ -21,6 +22,7 @@ interface Props {
   /** Bumped by the Reset button to reload the scene with unchanged settings. */
   resetToken: number;
   onStats: (stats: Stats) => void;
+  onPaintLimit: (reached: boolean) => void;
   readGravity: () => Vec2;
 }
 
@@ -29,6 +31,7 @@ export const SimulationCanvas = ({
   paused,
   resetToken,
   onStats,
+  onPaintLimit,
   readGravity,
 }: Props) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -40,12 +43,15 @@ export const SimulationCanvas = ({
   const settingsRef = useRef(settings);
   const pausedRef = useRef(paused);
   const onStatsRef = useRef(onStats);
+  const onPaintLimitRef = useRef(onPaintLimit);
   const readGravityRef = useRef(readGravity);
   const pointerRef = useRef<Pointer>({ x: 0, y: 0, pressed: false });
+  const brushRef = useRef(new Brush());
   useEffect(() => {
     settingsRef.current = settings;
     pausedRef.current = paused;
     onStatsRef.current = onStats;
+    onPaintLimitRef.current = onPaintLimit;
     readGravityRef.current = readGravity;
   });
 
@@ -55,6 +61,8 @@ export const SimulationCanvas = ({
     const abort = new AbortController();
     let frameId = 0;
 
+    const brush = brushRef.current;
+    let strokeId: number | undefined;
     let gridColumns = 0;
     let relayoutTimer: ReturnType<typeof setTimeout> | undefined;
     const resize = (): void => {
@@ -81,16 +89,29 @@ export const SimulationCanvas = ({
         domainWidthFor(gridColumns);
       pointerRef.current.y = 1 - (event.clientY - rect.top) / rect.height;
     };
+    const onPointerMove = (event: PointerEvent): void => {
+      track(event);
+      if (event.pointerId === strokeId) {
+        brush.move(pointerRef.current, domainWidthFor(gridColumns));
+      }
+    };
     const onPointerDown = (event: PointerEvent): void => {
       canvas.setPointerCapture(event.pointerId);
       track(event);
       pointerRef.current.pressed = true;
+      const material = materialOf(settingsRef.current.tool);
+      if (material === undefined || !event.isPrimary) return;
+      strokeId = event.pointerId;
+      brush.start(pointerRef.current, material, domainWidthFor(gridColumns));
     };
-    const onPointerUp = (): void => {
+    const onPointerUp = (event: PointerEvent): void => {
       pointerRef.current.pressed = false;
+      if (event.pointerId !== strokeId) return;
+      strokeId = undefined;
+      brush.end();
     };
     canvas.addEventListener("pointerdown", onPointerDown);
-    canvas.addEventListener("pointermove", track);
+    canvas.addEventListener("pointermove", onPointerMove);
     canvas.addEventListener("pointerup", onPointerUp);
     canvas.addEventListener("pointercancel", onPointerUp);
 
@@ -124,11 +145,13 @@ export const SimulationCanvas = ({
               {
                 step: !pausedRef.current,
                 readStats: frame % STATS_INTERVAL_FRAMES === 0,
+                paint: brush.take(),
               },
             )
             .then((stats) => {
               if (abort.signal.aborted) return;
               if (stats !== undefined) onStatsRef.current(stats);
+              onPaintLimitRef.current(simulator.paintLimitReached);
               const now = performance.now();
               // A read-back frame also waited on the copy, so it is not timed.
               const next = meter.record(
@@ -156,7 +179,7 @@ export const SimulationCanvas = ({
       cancelAnimationFrame(frameId);
       observer.disconnect();
       canvas.removeEventListener("pointerdown", onPointerDown);
-      canvas.removeEventListener("pointermove", track);
+      canvas.removeEventListener("pointermove", onPointerMove);
       canvas.removeEventListener("pointerup", onPointerUp);
       canvas.removeEventListener("pointercancel", onPointerUp);
       simulatorRef.current?.destroy();
@@ -167,6 +190,7 @@ export const SimulationCanvas = ({
 
   const { scene } = settings;
   useEffect(() => {
+    brushRef.current.clear();
     if (ready) simulatorRef.current?.load(scene);
   }, [ready, scene, resetToken]);
 

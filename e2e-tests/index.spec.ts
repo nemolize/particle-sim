@@ -1,8 +1,12 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
 
-import { SCENES, STIFFNESS_RANGE } from "../src/settings";
+import { SCENES, STIFFNESS_RANGE, TOOL_LABELS } from "../src/settings";
 import { SENSOR_G } from "../src/sim/motion";
-import { PARTICLE_SPACING, REFERENCE_STIFFNESS } from "../src/sim/params";
+import {
+  PAINT_LIMIT,
+  PARTICLE_SPACING,
+  REFERENCE_STIFFNESS,
+} from "../src/sim/params";
 import { createParticles } from "../src/sim/scenes";
 import { summarize } from "../src/sim/stats";
 import { isPreviewTarget } from "./target";
@@ -14,6 +18,15 @@ const hasUsableWebGpu = (page: Page): Promise<boolean> =>
     const adapter = await navigator.gpu.requestAdapter();
     return adapter !== null && !adapter.info.isFallbackAdapter;
   });
+
+const selectTool = async (
+  page: Page,
+  tool: keyof typeof TOOL_LABELS,
+): Promise<void> => {
+  const button = page.getByRole("button", { name: TOOL_LABELS[tool] });
+  await button.click();
+  await expect(button).toHaveAttribute("aria-pressed", "true");
+};
 
 const openSettings = async (page: Page): Promise<void> => {
   const toggle = page.getByRole("button", { name: "Settings" });
@@ -188,8 +201,16 @@ const OUT_OF_REACH_WINDOW_MS = 5_000;
 
 /** Attract pulls a resting block toward its own centre, so only a press beside it moves it. */
 const POINTER_MODES = [
-  { mode: "attract", press: PRESS_BESIDE_BLOCK, minSpeed: ATTRACT_REACH_SPEED },
-  { mode: "repel", press: PRESS_AT_BLOCK_CENTRE, minSpeed: REPEL_REACH_SPEED },
+  {
+    mode: "attract" as const,
+    press: PRESS_BESIDE_BLOCK,
+    minSpeed: ATTRACT_REACH_SPEED,
+  },
+  {
+    mode: "repel" as const,
+    press: PRESS_AT_BLOCK_CENTRE,
+    minSpeed: REPEL_REACH_SPEED,
+  },
 ];
 
 const pressOnCanvas = async (
@@ -216,7 +237,7 @@ for (const { mode, press, minSpeed } of POINTER_MODES) {
       test.setTimeout(SOLID_TEST_TIMEOUT_MS);
       const stats = await startScene(page, "block");
       await page.getByLabel("Solid stiffness").fill(stiffness);
-      await page.getByLabel("Pointer").selectOption(mode);
+      await selectTool(page, mode);
       await page.getByRole("button", { name: "Reset" }).click();
 
       await expect
@@ -239,7 +260,7 @@ test("should leave a solid block at rest when attract is pressed out of its reac
 }) => {
   test.setTimeout(SOLID_TEST_TIMEOUT_MS);
   const stats = await startScene(page, "block");
-  await page.getByLabel("Pointer").selectOption("attract");
+  await selectTool(page, "attract");
 
   await expect
     .poll(async () => restingSolidArea(stats), { timeout: 70_000 })
@@ -469,6 +490,145 @@ test("should stay stable and keep filling the window when it is resized after lo
     .poll(stableReads(stats), { intervals: [500], timeout: 30_000 })
     .toBeGreaterThanOrEqual(6);
 });
+
+const PAINT_TEST_TIMEOUT_MS = 90_000;
+
+const canvasPoint = async (
+  page: Page,
+  at: { x: number; y: number },
+): Promise<{ x: number; y: number }> => {
+  const box = await page.getByLabel("Particle simulation").boundingBox();
+  if (box === null) throw new Error("no canvas");
+  return { x: box.x + box.width * at.x, y: box.y + box.height * at.y };
+};
+
+const drag = async (
+  page: Page,
+  from: { x: number; y: number },
+  to: { x: number; y: number },
+): Promise<void> => {
+  const start = await canvasPoint(page, from);
+  const end = await canvasPoint(page, to);
+  await page.mouse.move(start.x, start.y);
+  await page.mouse.down();
+  await page.mouse.move(end.x, end.y, { steps: 30 });
+  await page.mouse.up();
+};
+
+const particles = (stats: Locator) => async (): Promise<number> =>
+  readStat(stats, "Particles");
+
+const SETTLED_STATS_MS = 1_500;
+
+const settledCount = async (page: Page, stats: Locator): Promise<number> => {
+  await page.waitForTimeout(SETTLED_STATS_MS);
+  return particles(stats)();
+};
+
+for (const tool of ["water", "solid"] as const) {
+  test(`should add ${tool} by clicking and dragging, and clear it on Reset`, async ({
+    page,
+  }) => {
+    test.setTimeout(PAINT_TEST_TIMEOUT_MS);
+    const stats = await startScene(page, "empty");
+    await expect.poll(particles(stats)).toBe(0);
+    await selectTool(page, tool);
+
+    const press = await canvasPoint(page, { x: 0.3, y: 0.4 });
+    await page.mouse.move(press.x, press.y);
+    await page.mouse.down();
+    await expect.poll(particles(stats)).toBeGreaterThan(100);
+    // The disc falls away while the pointer is held still, and is not refilled.
+    const held = await settledCount(page, stats);
+    expect(await settledCount(page, stats)).toBe(held);
+    await page.mouse.up();
+
+    await drag(page, { x: 0.2, y: 0.5 }, { x: 0.6, y: 0.5 });
+    await expect.poll(particles(stats)).toBeGreaterThan(held * 2);
+    await expect
+      .poll(stableReads(stats), { intervals: [500], timeout: 30_000 })
+      .toBeGreaterThanOrEqual(8);
+    if (tool === "solid") {
+      expect(await readStat(stats, "Solid area")).toBeGreaterThan(0);
+    } else {
+      expect(await readStat(stats, "Solid area")).toBe(0);
+    }
+
+    await page.getByRole("button", { name: "Reset" }).click();
+    await expect.poll(particles(stats)).toBe(0);
+  });
+}
+
+test("should paint while paused, only on free space, and move on Resume", async ({
+  page,
+}) => {
+  test.setTimeout(PAINT_TEST_TIMEOUT_MS);
+  const stats = await startScene(page, "empty");
+  await page.getByRole("button", { name: "Pause" }).click();
+  await selectTool(page, "water");
+
+  await drag(page, { x: 0.3, y: 0.3 }, { x: 0.5, y: 0.3 });
+  await expect.poll(particles(stats)).toBeGreaterThan(500);
+  const first = await settledCount(page, stats);
+  const height = await readStat(stats, "Mean height");
+  await selectTool(page, "solid");
+  await drag(page, { x: 0.3, y: 0.3 }, { x: 0.5, y: 0.3 });
+  expect(await settledCount(page, stats)).toBe(first);
+  expect(await readStat(stats, "Solid area")).toBe(0);
+
+  await page.getByRole("button", { name: "Resume" }).click();
+  await expect
+    .poll(async () => readStat(stats, "Mean height"), { timeout: 30_000 })
+    .toBeLessThan(height - 0.2);
+  await expect(stats).toContainText("Stable");
+});
+
+test("should stay stable when solid and water are painted into a pool", async ({
+  page,
+}) => {
+  test.setTimeout(PAINT_TEST_TIMEOUT_MS);
+  const stats = await startScene(page, "splash");
+  const before = await settledCount(page, stats);
+  for (const tool of ["solid", "water"] as const) {
+    await selectTool(page, tool);
+    for (const y of [0.55, 0.65, 0.75]) {
+      await drag(page, { x: 0.15, y }, { x: 0.65, y: 0.95 });
+    }
+  }
+  await expect.poll(particles(stats)).toBeGreaterThan(before + 1000);
+  await expect
+    .poll(stableReads(stats), { intervals: [500], timeout: 30_000 })
+    .toBeGreaterThanOrEqual(12);
+});
+
+for (const scene of ["empty", "dam"] as const) {
+  test(`should stop adding at the particle limit in the ${scene} scene`, async ({
+    page,
+  }) => {
+    test.setTimeout(PAINT_TEST_TIMEOUT_MS);
+    const stats = await startScene(page, scene);
+    await page.getByRole("button", { name: "Pause" }).click();
+    const start = await settledCount(page, stats);
+    await selectTool(page, "water");
+    const limit = page.getByText("Particle limit reached");
+    await expect(limit).toHaveCount(0);
+
+    for (let row = 0; row < 14 && (await limit.count()) === 0; row++) {
+      const y = 0.15 + row * 0.06;
+      await drag(page, { x: 0.05, y }, { x: 0.7, y });
+    }
+
+    await expect(limit).toBeVisible();
+    await expect.poll(particles(stats)).toBe(start + PAINT_LIMIT);
+    await page.getByRole("button", { name: "Resume" }).click();
+    await expect
+      .poll(stableReads(stats), { intervals: [500], timeout: 30_000 })
+      .toBeGreaterThanOrEqual(6);
+    await page.getByRole("button", { name: "Reset" }).click();
+    await expect.poll(particles(stats)).toBe(start);
+    await expect(limit).toHaveCount(0);
+  });
+}
 
 test("should close the settings panel on Escape", async ({ page }) => {
   await page.goto("/");

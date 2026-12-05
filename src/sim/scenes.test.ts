@@ -22,7 +22,9 @@ const MIN_WIDTH = domainWidthFor(MIN_GRID_COLUMNS);
 const WIDTHS = [MIN_WIDTH, 1, 1.78, 3];
 
 it.each(
-  SCENES.flatMap((scene) => WIDTHS.map((width) => [scene, width] as const)),
+  SCENES.filter((scene) => scene !== "empty").flatMap((scene) =>
+    WIDTHS.map((width) => [scene, width] as const),
+  ),
 )(
   "%s at width %s: every particle is inside the walls, undeformed",
   (scene, width) => {
@@ -63,6 +65,10 @@ it.each([
   const all = materials(scene);
   expect(all).toHaveLength(expected);
   expect(all.every((material) => material === MATERIAL_FLUID)).toBe(true);
+});
+
+it("empty: no particles at all", () => {
+  expect(createParticles("empty", 1)).toHaveLength(0);
 });
 
 it("block: a solid-only scene", () => {

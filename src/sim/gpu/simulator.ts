@@ -4,14 +4,17 @@ import { domainWidthFor } from "../domain";
 import type { Vec2 } from "../motion";
 import {
   BIN_CAPACITY,
+  CANDIDATE_STRIDE,
   GRID_ROWS,
   MAX_GRID_COLUMNS,
+  PAINT_LIMIT,
   PARTICLE_STRIDE,
 } from "../params";
 import { countParticles, createParticles } from "../scenes";
 import { type Stats, summarize } from "../stats";
 import { substepsFor } from "../timestep";
 import { packUniforms, type Pointer, UNIFORM_BYTES } from "../uniforms";
+import { Painter } from "./painter";
 import { Renderer } from "./renderer";
 import { COMPUTE_SHADER } from "./shaders";
 
@@ -22,7 +25,9 @@ const CELL_VALUES = 3;
 const workgroups = (items: number): number => Math.ceil(items / WORKGROUP_SIZE);
 
 interface Scenario {
+  /** Particles alive; the buffers hold `capacity`. */
   count: number;
+  capacity: number;
   /** Columns the particles were last stepped under, the width they are known to fit. */
   columns: number;
   particles: GPUBuffer;
@@ -40,7 +45,9 @@ type Pipelines = Record<
   | "clearBins"
   | "fillBins"
   | "chooseShift"
-  | "applyShift",
+  | "applyShift"
+  | "fillOccupancy"
+  | "appendPainted",
   GPUComputePipeline
 >;
 
@@ -55,6 +62,7 @@ interface Resources {
   computeLayout: GPUBindGroupLayout;
   pipelines: Pipelines;
   renderer: Renderer;
+  painter: Painter;
 }
 
 /** Owns the WebGPU device and runs the MLS-MPM solver and its renderer on it. */
@@ -75,6 +83,7 @@ export class Simulator {
   private readonly computeLayout: GPUBindGroupLayout;
   private readonly pipelines: Pipelines;
   private readonly renderer: Renderer;
+  private readonly painter: Painter;
 
   private constructor(resources: Resources, gridColumns: number) {
     this.gridColumns = gridColumns;
@@ -88,6 +97,7 @@ export class Simulator {
     this.computeLayout = resources.computeLayout;
     this.pipelines = resources.pipelines;
     this.renderer = resources.renderer;
+    this.painter = resources.painter;
   }
 
   /**
@@ -143,6 +153,8 @@ export class Simulator {
         entry(4, "storage"),
         entry(5, "storage"),
         entry(6, "storage"),
+        entry(7, "read-only-storage"),
+        entry(8, "storage"),
       ],
     });
     const computeModule = device.createShaderModule({ code: COMPUTE_SHADER });
@@ -176,8 +188,11 @@ export class Simulator {
           fillBins: pipeline("fillBins"),
           chooseShift: pipeline("chooseShift"),
           applyShift: pipeline("applyShift"),
+          fillOccupancy: pipeline("fillOccupancy"),
+          appendPainted: pipeline("appendPainted"),
         },
         renderer,
+        painter: new Painter(device),
       },
       gridColumns,
     );
@@ -193,6 +208,13 @@ export class Simulator {
     return this.resizedSinceLoad;
   }
 
+  get paintLimitReached(): boolean {
+    return (
+      this.scenario !== undefined &&
+      this.scenario.count >= this.scenario.capacity
+    );
+  }
+
   /** Replace the particles with a fresh copy of the scene. */
   load(scene: Settings["scene"]): void {
     this.scenario?.particles.destroy();
@@ -202,8 +224,10 @@ export class Simulator {
     this.resizedSinceLoad = false;
     const data = createParticles(scene, domainWidthFor(this.gridColumns));
     const count = countParticles(data);
+    const capacity = count + PAINT_LIMIT;
+    const size = capacity * PARTICLE_STRIDE * FLOAT_BYTES;
     const particles = this.device.createBuffer({
-      size: data.byteLength,
+      size,
       usage:
         GPUBufferUsage.STORAGE |
         GPUBufferUsage.COPY_SRC |
@@ -211,11 +235,11 @@ export class Simulator {
     });
     this.device.queue.writeBuffer(particles, 0, data);
     const shifts = this.device.createBuffer({
-      size: count * 2 * FLOAT_BYTES,
+      size: capacity * 2 * FLOAT_BYTES,
       usage: GPUBufferUsage.STORAGE,
     });
     const staging = this.device.createBuffer({
-      size: data.byteLength,
+      size,
       usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST,
     });
     const computeGroup = this.device.createBindGroup({
@@ -228,11 +252,14 @@ export class Simulator {
         { binding: 4, resource: { buffer: this.binCounts } },
         { binding: 5, resource: { buffer: this.binItems } },
         { binding: 6, resource: { buffer: shifts } },
+        { binding: 7, resource: { buffer: this.painter.candidates } },
+        { binding: 8, resource: { buffer: this.painter.result } },
       ],
     });
     const densityGroup = this.renderer.densityGroup(particles, this.uniforms);
     this.scenario = {
       count,
+      capacity,
       columns: this.gridColumns,
       particles,
       shifts,
@@ -244,6 +271,7 @@ export class Simulator {
 
   /**
    * Advance one rendered frame under gravity `pull` (units of 1 g) and draw it.
+   * Free positions in `paint` are appended after the step; a stale scene drops them.
    * With `readStats`, the particle buffer is copied back and summarised; resolves undefined when a previous
    * read is still pending or nothing was requested.
    */
@@ -251,16 +279,30 @@ export class Simulator {
     settings: Settings,
     pointer: Pointer,
     pull: Vec2,
-    options: { step: boolean; readStats: boolean },
+    options: {
+      step: boolean;
+      readStats: boolean;
+      paint: Float32Array | undefined;
+    },
   ): Promise<Stats | undefined> {
     const { scenario } = this;
     if (scenario === undefined) return undefined;
 
+    const paint = this.resizedSinceLoad ? undefined : options.paint;
+    const { count } = scenario;
     this.device.queue.writeBuffer(
       this.uniforms,
       0,
-      packUniforms(settings, scenario.count, pointer, pull, this.gridColumns),
+      packUniforms(
+        settings,
+        count,
+        pointer,
+        pull,
+        this.gridColumns,
+        paint === undefined ? 0 : paint.length / CANDIDATE_STRIDE,
+      ),
     );
+    if (paint !== undefined) this.painter.write(paint);
     const encoder = this.device.createCommandEncoder();
 
     if (options.step) {
@@ -289,11 +331,24 @@ export class Simulator {
       pass.end();
     }
 
+    if (paint !== undefined) {
+      const pass = encoder.beginComputePass();
+      pass.setBindGroup(0, scenario.computeGroup);
+      pass.setPipeline(this.pipelines.clearBins);
+      pass.dispatchWorkgroups(workgroups(this.gridColumns * GRID_ROWS));
+      pass.setPipeline(this.pipelines.fillOccupancy);
+      pass.dispatchWorkgroups(workgroups(count));
+      pass.setPipeline(this.pipelines.appendPainted);
+      pass.dispatchWorkgroups(1);
+      pass.end();
+      this.painter.copyCount(encoder);
+    }
+
     this.renderer.encode(
       encoder,
       this.context.getCurrentTexture(),
       scenario.densityGroup,
-      scenario.count,
+      count,
     );
 
     const read = options.readStats && !this.reading;
@@ -303,10 +358,13 @@ export class Simulator {
         0,
         scenario.staging,
         0,
-        scenario.count * PARTICLE_STRIDE * FLOAT_BYTES,
+        count * PARTICLE_STRIDE * FLOAT_BYTES,
       );
     }
     this.device.queue.submit([encoder.finish()]);
+    if (paint !== undefined) {
+      scenario.count = (await this.painter.readCount()) ?? scenario.count;
+    }
     if (!read) {
       // Callers wait on this, so a slow GPU never gets more frames queued than it can run.
       await this.device.queue.onSubmittedWorkDone();
@@ -318,7 +376,11 @@ export class Simulator {
     try {
       await scenario.staging.mapAsync(GPUMapMode.READ);
       const stats = summarize(
-        new Float32Array(scenario.staging.getMappedRange()).slice(),
+        new Float32Array(
+          scenario.staging.getMappedRange(),
+          0,
+          count * PARTICLE_STRIDE,
+        ).slice(),
         domainWidthFor(columns),
       );
       scenario.staging.unmap();
@@ -336,6 +398,7 @@ export class Simulator {
     this.scenario?.shifts.destroy();
     this.scenario?.staging.destroy();
     this.renderer.destroy();
+    this.painter.destroy();
     this.uniforms.destroy();
     this.grid.destroy();
     this.gridVelocity.destroy();

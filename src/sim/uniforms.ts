@@ -1,4 +1,4 @@
-import type { PointerMode, Settings } from "@/settings";
+import type { Settings, Tool } from "@/settings";
 
 import type { Vec2 } from "./motion";
 import { POINTER_ACCELERATION, POINTER_RADIUS } from "./params";
@@ -13,7 +13,12 @@ export interface Pointer {
 
 export const UNIFORM_BYTES = 48;
 
-const POINTER_SIGN: Record<PointerMode, number> = { attract: 1, repel: -1 };
+const POINTER_SIGN: Record<Tool, number> = {
+  attract: 1,
+  repel: -1,
+  water: 0,
+  solid: 0,
+};
 
 /**
  * Pack the per-frame parameters in the field order of the WGSL `Params` struct.
@@ -25,6 +30,7 @@ export const packUniforms = (
   pointer: Pointer,
   pull: Vec2,
   gridColumns: number,
+  paintCount = 0,
 ): ArrayBuffer => {
   const buffer = new ArrayBuffer(UNIFORM_BYTES);
   const floats = new Float32Array(buffer);
@@ -37,9 +43,10 @@ export const packUniforms = (
   new Uint32Array(buffer)[6] = count;
   floats[7] = POINTER_RADIUS;
   floats[8] = pointer.pressed
-    ? POINTER_ACCELERATION * POINTER_SIGN[settings.pointerMode]
+    ? POINTER_ACCELERATION * POINTER_SIGN[settings.tool]
     : 0;
   floats[9] = settings.solidStiffness;
   new Uint32Array(buffer)[10] = gridColumns;
+  new Uint32Array(buffer)[11] = paintCount;
   return buffer;
 };

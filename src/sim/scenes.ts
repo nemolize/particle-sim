@@ -106,6 +106,8 @@ const sceneBlobs = (scene: Scene, width: number): readonly Blob[] => {
         pool,
         tiltedSquare([middle - 0.025, 0.375], 0.15, TILT_ANGLE, MATERIAL_SOLID),
       ];
+    case "empty":
+      return [];
   }
 };
 
