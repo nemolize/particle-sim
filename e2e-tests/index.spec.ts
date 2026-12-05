@@ -5,21 +5,15 @@ import { SENSOR_G } from "../src/sim/motion";
 import { PARTICLE_SPACING, REFERENCE_STIFFNESS } from "../src/sim/params";
 import { createParticles } from "../src/sim/scenes";
 import { summarize } from "../src/sim/stats";
+import {
+  hasUsableWebGpu,
+  openSettings,
+  readStat,
+  selectTool,
+  stableReads,
+  startScene,
+} from "./helpers";
 import { isPreviewTarget } from "./target";
-
-/** A software fallback adapter cannot present to the canvas, so only hardware counts. */
-const hasUsableWebGpu = (page: Page): Promise<boolean> =>
-  page.evaluate(async () => {
-    if (!("gpu" in navigator)) return false;
-    const adapter = await navigator.gpu.requestAdapter();
-    return adapter !== null && !adapter.info.isFallbackAdapter;
-  });
-
-const openSettings = async (page: Page): Promise<void> => {
-  const toggle = page.getByRole("button", { name: "Settings" });
-  await toggle.click();
-  await expect(toggle).toHaveAttribute("aria-expanded", "true");
-};
 
 test("should load the simulator page with its controls", async ({ page }) => {
   await page.goto("/");
@@ -87,30 +81,6 @@ test("should rebuild the scene when Reset is pressed", async ({ page }) => {
   );
 });
 
-const startScene = async (page: Page, scene: string): Promise<Locator> => {
-  await page.goto("/");
-  test.skip(
-    !(await hasUsableWebGpu(page)),
-    "no hardware WebGPU in this browser",
-  );
-  await openSettings(page);
-  await expect(page.getByLabel("Particle simulation")).toHaveAttribute(
-    "data-ready",
-    "true",
-    { timeout: 30_000 },
-  );
-  await page.getByLabel("Scene").selectOption(scene);
-  await page.getByRole("button", { name: "Reset" }).click();
-  return page.getByLabel("Simulation statistics");
-};
-
-const readStat = async (stats: Locator, name: string): Promise<number> => {
-  const text = await stats.innerText();
-  return Number(
-    new RegExp(`${name}\\s*([\\d.]+)`).exec(text)?.[1] ?? Number.NaN,
-  );
-};
-
 const restingSolidArea = async (stats: Locator): Promise<number> => {
   const area = await readStat(stats, "Solid area");
   const speed = await readStat(stats, "Max speed");
@@ -131,14 +101,6 @@ const restsWithin =
     const ratio = (await restingSolidArea(stats)) / start;
     return ratio >= low && ratio <= high;
   };
-
-const stableReads = (stats: Locator) => {
-  let reads = 0;
-  return async (): Promise<number> => {
-    reads = (await stats.innerText()).includes("Stable") ? reads + 1 : 0;
-    return reads;
-  };
-};
 
 test("should let a solid block land and recover its shape", async ({
   page,
@@ -187,9 +149,17 @@ const RESTING_SPEED_CEILING = 0.2;
 const OUT_OF_REACH_WINDOW_MS = 5_000;
 
 /** Attract pulls a resting block toward its own centre, so only a press beside it moves it. */
-const POINTER_MODES = [
-  { mode: "attract", press: PRESS_BESIDE_BLOCK, minSpeed: ATTRACT_REACH_SPEED },
-  { mode: "repel", press: PRESS_AT_BLOCK_CENTRE, minSpeed: REPEL_REACH_SPEED },
+const FORCE_TOOLS = [
+  {
+    tool: "attract" as const,
+    press: PRESS_BESIDE_BLOCK,
+    minSpeed: ATTRACT_REACH_SPEED,
+  },
+  {
+    tool: "repel" as const,
+    press: PRESS_AT_BLOCK_CENTRE,
+    minSpeed: REPEL_REACH_SPEED,
+  },
 ];
 
 const pressOnCanvas = async (
@@ -208,15 +178,15 @@ const pressOnCanvas = async (
   await page.mouse.down();
 };
 
-for (const { mode, press, minSpeed } of POINTER_MODES) {
+for (const { tool, press, minSpeed } of FORCE_TOOLS) {
   for (const stiffness of ["50", "250"]) {
-    test(`should stay stable while the pointer is held on a solid (${mode}, stiffness ${stiffness})`, async ({
+    test(`should stay stable while the pointer is held on a solid (${tool}, stiffness ${stiffness})`, async ({
       page,
     }) => {
       test.setTimeout(SOLID_TEST_TIMEOUT_MS);
       const stats = await startScene(page, "block");
       await page.getByLabel("Solid stiffness").fill(stiffness);
-      await page.getByLabel("Pointer").selectOption(mode);
+      await selectTool(page, tool);
       await page.getByRole("button", { name: "Reset" }).click();
 
       await expect
@@ -239,7 +209,7 @@ test("should leave a solid block at rest when attract is pressed out of its reac
 }) => {
   test.setTimeout(SOLID_TEST_TIMEOUT_MS);
   const stats = await startScene(page, "block");
-  await page.getByLabel("Pointer").selectOption("attract");
+  await selectTool(page, "attract");
 
   await expect
     .poll(async () => restingSolidArea(stats), { timeout: 70_000 })

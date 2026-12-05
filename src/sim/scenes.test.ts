@@ -15,6 +15,7 @@ import {
   OFFSET_X,
   PARTICLE_SPACING,
   PARTICLE_STRIDE,
+  WALL_CELLS,
 } from "./params";
 import { countParticles, createParticles, TILT_ANGLE } from "./scenes";
 
@@ -22,7 +23,9 @@ const MIN_WIDTH = domainWidthFor(MIN_GRID_COLUMNS);
 const WIDTHS = [MIN_WIDTH, 1, 1.78, 3];
 
 it.each(
-  SCENES.flatMap((scene) => WIDTHS.map((width) => [scene, width] as const)),
+  SCENES.filter((scene) => scene !== "empty").flatMap((scene) =>
+    WIDTHS.map((width) => [scene, width] as const),
+  ),
 )(
   "%s at width %s: every particle is inside the walls, undeformed",
   (scene, width) => {
@@ -34,11 +37,11 @@ it.each(
       const base = i * PARTICLE_STRIDE;
       const x = data[base + OFFSET_X] ?? Number.NaN;
       const y = data[base + OFFSET_X + 1] ?? Number.NaN;
-      // The grid zeroes velocity into the outer three cells.
-      expect(x).toBeGreaterThan(3 * CELL_SIZE);
-      expect(x).toBeLessThan(width - 3 * CELL_SIZE);
-      expect(y).toBeGreaterThan(3 * CELL_SIZE);
-      expect(y).toBeLessThan(1 - 3 * CELL_SIZE);
+      const wall = WALL_CELLS * CELL_SIZE;
+      expect(x).toBeGreaterThan(wall);
+      expect(x).toBeLessThan(width - wall);
+      expect(y).toBeGreaterThan(wall);
+      expect(y).toBeLessThan(1 - wall);
       expect(data[base + OFFSET_J]).toBe(1);
       expect([0, 1, 2, 3].map((k) => data[base + OFFSET_F + k])).toEqual([
         1, 0, 0, 1,
@@ -63,6 +66,10 @@ it.each([
   const all = materials(scene);
   expect(all).toHaveLength(expected);
   expect(all.every((material) => material === MATERIAL_FLUID)).toBe(true);
+});
+
+it("empty: no particles at all", () => {
+  expect(createParticles("empty", 1)).toHaveLength(0);
 });
 
 it("block: a solid-only scene", () => {

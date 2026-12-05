@@ -4,6 +4,7 @@ import { ControlPanel } from "@/ControlPanel";
 import { DEFAULT_SETTINGS, type Settings } from "@/settings";
 import type { Stats } from "@/sim/stats";
 import { SimulationCanvas } from "@/SimulationCanvas";
+import { Toolbar } from "@/Toolbar";
 import { useMotionInput } from "@/useMotionInput";
 
 const INITIAL_STATS: Stats = {
@@ -26,6 +27,7 @@ const App = () => {
   const [resetToken, setResetToken] = useState(0);
   const [stats, setStats] = useState<Stats>(INITIAL_STATS);
   const [panelOpen, setPanelOpen] = useState(false);
+  const [paintLimitReached, setPaintLimitReached] = useState(false);
   const toggleRef = useRef<HTMLButtonElement>(null);
   const motion = useMotionInput();
 
@@ -64,6 +66,7 @@ const App = () => {
             paused={paused}
             resetToken={resetToken}
             onStats={setStats}
+            onPaintLimit={setPaintLimitReached}
             readGravity={motion.readGravity}
           />
         ) : (
@@ -72,6 +75,15 @@ const App = () => {
           </p>
         )}
       </div>
+      {supportsWebGpu() ? (
+        <Toolbar
+          tool={settings.tool}
+          paintLimitReached={paintLimitReached}
+          onChange={(tool) => {
+            setSettings((current) => ({ ...current, tool }));
+          }}
+        />
+      ) : null}
       {panelOpen ? (
         <div
           id={PANEL_ID}

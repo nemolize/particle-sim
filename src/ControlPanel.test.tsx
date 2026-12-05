@@ -45,11 +45,6 @@ it("reports each setting change with the rest unchanged", async () => {
     ...DEFAULT_SETTINGS,
     scene: "collision",
   });
-  await user.selectOptions(screen.getByLabelText("Pointer"), "repel");
-  expect(onChange).toHaveBeenLastCalledWith({
-    ...DEFAULT_SETTINGS,
-    pointerMode: "repel",
-  });
   fireEvent.change(screen.getByLabelText(/^Fluid stiffness/), {
     target: { value: "600" },
   });
@@ -76,9 +71,6 @@ it("reports each setting change with the rest unchanged", async () => {
 it("ignores a value that is not a known option", () => {
   const { onChange } = setup();
   fireEvent.change(screen.getByLabelText("Scene"), {
-    target: { value: "nonsense" },
-  });
-  fireEvent.change(screen.getByLabelText("Pointer"), {
     target: { value: "nonsense" },
   });
   expect(onChange).not.toHaveBeenCalled();

@@ -9,9 +9,9 @@ import { packUniforms, UNIFORM_BYTES } from "./uniforms";
 
 const GRID_COLUMNS = 228;
 
-const pack = (pressed: boolean, pointerMode = DEFAULT_SETTINGS.pointerMode) => {
+const pack = (pressed: boolean, tool = DEFAULT_SETTINGS.tool) => {
   const buffer = packUniforms(
-    { ...DEFAULT_SETTINGS, pointerMode },
+    { ...DEFAULT_SETTINGS, tool },
     12345,
     { x: 0.3, y: 0.7, pressed },
     GRAVITY_AT_REST,
@@ -34,6 +34,26 @@ it("matches the field order of the WGSL Params struct", () => {
   expect(floats[8]).toBe(POINTER_ACCELERATION);
   expect(floats[9]).toBe(DEFAULT_SETTINGS.solidStiffness);
   expect(uints[10]).toBe(GRID_COLUMNS);
+  expect(uints[11]).toBe(0);
+});
+
+it.each(["water", "solid"] as const)(
+  "puts no force on the particles while painting %s",
+  (tool) => {
+    expect(pack(true, tool).floats[8]).toBe(0);
+  },
+);
+
+it("carries the number of paint candidates", () => {
+  const buffer = packUniforms(
+    DEFAULT_SETTINGS,
+    1,
+    { x: 0, y: 0, pressed: false },
+    GRAVITY_AT_REST,
+    GRID_COLUMNS,
+    37,
+  );
+  expect(new Uint32Array(buffer)[11]).toBe(37);
 });
 
 it("packs the default settings as the straight-down gravity it always had", () => {

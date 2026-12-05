@@ -5,6 +5,7 @@ export const SCENES = [
   "block",
   "splash",
   "tilt",
+  "empty",
 ] as const;
 export type Scene = (typeof SCENES)[number];
 
@@ -15,19 +16,22 @@ export const SCENE_LABELS: Record<Scene, string> = {
   block: "Elastic block",
   splash: "Block in a pool",
   tilt: "Tilted block in a pool",
+  empty: "Empty",
 };
 
-export const POINTER_MODES = ["attract", "repel"] as const;
-export type PointerMode = (typeof POINTER_MODES)[number];
+export const TOOLS = ["attract", "repel", "water", "solid"] as const;
+export type Tool = (typeof TOOLS)[number];
 
-export const POINTER_MODE_LABELS: Record<PointerMode, string> = {
+export const TOOL_LABELS: Record<Tool, string> = {
   attract: "Attract",
   repel: "Repel",
+  water: "Water",
+  solid: "Solid",
 };
 
 export interface Settings {
   scene: Scene;
-  pointerMode: PointerMode;
+  tool: Tool;
   /** Bulk stiffness of the fluid: higher is less compressible. */
   stiffness: number;
   solidStiffness: number;
@@ -41,7 +45,7 @@ export const GRAVITY_RANGE = { min: 0, max: 20, step: 0.5 } as const;
 
 export const DEFAULT_SETTINGS: Settings = {
   scene: "dam",
-  pointerMode: "attract",
+  tool: "attract",
   stiffness: 400,
   solidStiffness: 150,
   gravity: 9.8,
@@ -49,6 +53,3 @@ export const DEFAULT_SETTINGS: Settings = {
 
 export const asScene = (value: string): Scene | undefined =>
   SCENES.find((scene) => scene === value);
-
-export const asPointerMode = (value: string): PointerMode | undefined =>
-  POINTER_MODES.find((mode) => mode === value);

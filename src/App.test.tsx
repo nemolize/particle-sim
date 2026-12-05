@@ -6,14 +6,27 @@ import App from "./App";
 
 vi.mock("@/SimulationCanvas", () => ({
   SimulationCanvas: ({
+    settings,
     paused,
     readGravity,
+    onPaintLimit,
   }: {
+    settings: { tool: string };
     paused: boolean;
     readGravity: () => { x: number; y: number };
+    onPaintLimit: (reached: boolean) => void;
   }) => (
     <div role="img" aria-label="Particle simulation">
-      {paused ? "paused" : "running"} gravity {readGravity().y.toFixed(1)}
+      {paused ? "paused" : "running"} gravity {readGravity().y.toFixed(1)} tool{" "}
+      {settings.tool}
+      <button
+        type="button"
+        onClick={() => {
+          onPaintLimit(true);
+        }}
+      >
+        Fill up
+      </button>
     </div>
   ),
 }));
@@ -126,4 +139,28 @@ it("shows the Motion toggle once a sensor reports, and gravity follows it", asyn
 
   await user.click(screen.getByLabelText("Motion"));
   expect(screen.getByLabelText("Motion")).not.toBeChecked();
+});
+
+it("hands the tool chosen on the toolbar to the canvas with the panel closed", async () => {
+  vi.stubGlobal("navigator", { gpu: {} });
+  const user = userEvent.setup();
+  render(<App />);
+  await user.click(screen.getByRole("button", { name: "Solid" }));
+  expect(screen.getByLabelText("Particle simulation")).toHaveTextContent(
+    "tool solid",
+  );
+});
+
+it("says so on the toolbar once the canvas reports the particle limit", async () => {
+  vi.stubGlobal("navigator", { gpu: {} });
+  const user = userEvent.setup();
+  render(<App />);
+  expect(screen.queryByRole("status")).toBeNull();
+  await user.click(screen.getByRole("button", { name: "Fill up" }));
+  expect(screen.getByRole("status")).toHaveTextContent("Particle limit");
+});
+
+it("offers no toolbar without WebGPU", () => {
+  render(<App />);
+  expect(screen.queryByRole("group", { name: "Tool" })).toBeNull();
 });

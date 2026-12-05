@@ -1,16 +1,14 @@
 import type { ReactNode } from "react";
 
 import {
-  asPointerMode,
   asScene,
   GRAVITY_RANGE,
-  POINTER_MODE_LABELS,
-  POINTER_MODES,
   SCENE_LABELS,
   SCENES,
   type Settings,
   SOLID_STIFFNESS_RANGE,
   STIFFNESS_RANGE,
+  type Tool,
 } from "@/settings";
 import type { Stats } from "@/sim/stats";
 
@@ -36,6 +34,13 @@ const Field = ({ label, children }: { label: string; children: ReactNode }) => (
     {children}
   </label>
 );
+
+const TOOL_HINTS: Record<Tool, string> = {
+  attract: "Press and drag on the particles to attract them.",
+  repel: "Press and drag on the particles to repel them.",
+  water: "Click or drag on the canvas to add water.",
+  solid: "Click or drag on the canvas to add solid.",
+};
 
 const SELECT_CLASS =
   "rounded border border-gray-300 bg-white p-1.5 font-normal";
@@ -65,24 +70,6 @@ export const ControlPanel = ({
           {SCENES.map((name) => (
             <option key={name} value={name}>
               {SCENE_LABELS[name]}
-            </option>
-          ))}
-        </select>
-      </Field>
-      <Field label="Pointer">
-        <select
-          className={SELECT_CLASS}
-          value={settings.pointerMode}
-          onChange={(event) => {
-            const pointerMode = asPointerMode(event.target.value);
-            if (pointerMode !== undefined) {
-              onChange({ ...settings, pointerMode });
-            }
-          }}
-        >
-          {POINTER_MODES.map((name) => (
-            <option key={name} value={name}>
-              {POINTER_MODE_LABELS[name]}
             </option>
           ))}
         </select>
@@ -171,8 +158,6 @@ export const ControlPanel = ({
       <dt>State</dt>
       <dd className="text-right">{stats.healthy ? "Stable" : "Diverged"}</dd>
     </dl>
-    <p className="text-xs text-gray-500">
-      Press and drag on the particles to {settings.pointerMode} them.
-    </p>
+    <p className="text-xs text-gray-500">{TOOL_HINTS[settings.tool]}</p>
   </aside>
 );

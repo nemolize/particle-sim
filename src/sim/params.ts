@@ -1,6 +1,8 @@
 /** The domain is one unit tall and as wide as the window's aspect ratio asks. */
 export const GRID_ROWS = 128;
 export const CELL_SIZE = 1 / GRID_ROWS;
+/** The grid zeroes velocity into the boundary this many cells in from each edge. */
+export const WALL_CELLS = 3;
 /** The narrowest domain, about 0.39 tall units wide, in which every scene still fits inside the walls. */
 export const MIN_GRID_COLUMNS = 50;
 /** Sizes the grid buffer, so the window may be at most four times as wide as tall. */
@@ -46,6 +48,22 @@ export const MATERIAL_SOLID = 1;
 export const POINTER_RADIUS = 0.12;
 /** Pointer acceleration at its centre, in domain units per second squared. */
 export const POINTER_ACCELERATION = 80;
+
+/** Particles that painting can add to a loaded scene; chosen empirically, no fixed source. */
+export const PAINT_LIMIT = 20_000;
+/** Radius of the painting brush, in domain units; chosen empirically, no fixed source. */
+export const BRUSH_RADIUS = 0.03;
+/** Candidate positions offered to the GPU in one frame; the rest wait for the next. */
+export const MAX_PAINT_CANDIDATES = 8192;
+/** Floats per paint candidate, a WGSL `vec4f`: x, y, material, unused. */
+export const CANDIDATE_STRIDE = 4;
+
+/**
+ * A painted particle is refused where one is closer than this, or its cell already holds
+ * four; just under a spacing, so lattice neighbours accept each other.
+ */
+export const PAINT_CLEARANCE = 0.99 * PARTICLE_SPACING;
+export const PARTICLES_PER_CELL = PARTICLES_PER_CELL_SIDE ** 2;
 
 /** Neighbour bins are one grid cell wide; a bin keeps this many fluid particles and ignores the rest. */
 export const BIN_CAPACITY = 16;
