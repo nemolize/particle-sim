@@ -520,12 +520,17 @@ const particles = (stats: Locator) => async (): Promise<number> =>
 
 const SETTLED_STATS_MS = 1_500;
 
-const settledCount = async (page: Page, stats: Locator): Promise<number> => {
-  await page.waitForTimeout(SETTLED_STATS_MS);
-  return particles(stats)();
+const settledCount = async (stats: Locator): Promise<number> => {
+  const windowEnd = Date.now() + SETTLED_STATS_MS;
+  let count = 0;
+  while (Date.now() < windowEnd) count = await particles(stats)();
+  return count;
 };
 
-for (const tool of ["water", "solid"] as const) {
+for (const { tool, drawsSolid } of [
+  { tool: "water" as const, drawsSolid: false },
+  { tool: "solid" as const, drawsSolid: true },
+]) {
   test(`should add ${tool} by clicking and dragging, and clear it on Reset`, async ({
     page,
   }) => {
@@ -539,8 +544,8 @@ for (const tool of ["water", "solid"] as const) {
     await page.mouse.down();
     await expect.poll(particles(stats)).toBeGreaterThan(100);
     // The disc falls away while the pointer is held still, and is not refilled.
-    const held = await settledCount(page, stats);
-    expect(await settledCount(page, stats)).toBe(held);
+    const held = await settledCount(stats);
+    expect(await settledCount(stats)).toBe(held);
     await page.mouse.up();
 
     await drag(page, { x: 0.2, y: 0.5 }, { x: 0.6, y: 0.5 });
@@ -548,11 +553,7 @@ for (const tool of ["water", "solid"] as const) {
     await expect
       .poll(stableReads(stats), { intervals: [500], timeout: 30_000 })
       .toBeGreaterThanOrEqual(8);
-    if (tool === "solid") {
-      expect(await readStat(stats, "Solid area")).toBeGreaterThan(0);
-    } else {
-      expect(await readStat(stats, "Solid area")).toBe(0);
-    }
+    expect((await readStat(stats, "Solid area")) > 0).toBe(drawsSolid);
 
     await page.getByRole("button", { name: "Reset" }).click();
     await expect.poll(particles(stats)).toBe(0);
@@ -569,11 +570,11 @@ test("should paint while paused, only on free space, and move on Resume", async 
 
   await drag(page, { x: 0.3, y: 0.3 }, { x: 0.5, y: 0.3 });
   await expect.poll(particles(stats)).toBeGreaterThan(500);
-  const first = await settledCount(page, stats);
+  const first = await settledCount(stats);
   const height = await readStat(stats, "Mean height");
   await selectTool(page, "solid");
   await drag(page, { x: 0.3, y: 0.3 }, { x: 0.5, y: 0.3 });
-  expect(await settledCount(page, stats)).toBe(first);
+  expect(await settledCount(stats)).toBe(first);
   expect(await readStat(stats, "Solid area")).toBe(0);
 
   await page.getByRole("button", { name: "Resume" }).click();
@@ -588,7 +589,7 @@ test("should stay stable when solid and water are painted into a pool", async ({
 }) => {
   test.setTimeout(PAINT_TEST_TIMEOUT_MS);
   const stats = await startScene(page, "splash");
-  const before = await settledCount(page, stats);
+  const before = await settledCount(stats);
   for (const tool of ["solid", "water"] as const) {
     await selectTool(page, tool);
     for (const y of [0.55, 0.65, 0.75]) {
@@ -608,12 +609,13 @@ for (const scene of ["empty", "dam"] as const) {
     test.setTimeout(PAINT_TEST_TIMEOUT_MS);
     const stats = await startScene(page, scene);
     await page.getByRole("button", { name: "Pause" }).click();
-    const start = await settledCount(page, stats);
+    const start = await settledCount(stats);
     await selectTool(page, "water");
     const limit = page.getByText("Particle limit reached");
     await expect(limit).toHaveCount(0);
 
-    for (let row = 0; row < 14 && (await limit.count()) === 0; row++) {
+    // More rows than the limit needs; the ones past it add nothing.
+    for (let row = 0; row < 14; row++) {
       const y = 0.15 + row * 0.06;
       await drag(page, { x: 0.05, y }, { x: 0.7, y });
     }
