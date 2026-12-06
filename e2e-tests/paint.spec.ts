@@ -1,44 +1,19 @@
-import { expect, type Locator, type Page, test } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 
 import { BRUSH_RADIUS_RANGE } from "../src/settings";
 import { PAINT_LIMIT } from "../src/sim/params";
-import { readStat, selectTool, stableReads, startScene } from "./helpers";
+import {
+  canvasPoint,
+  drag,
+  particles,
+  readStat,
+  selectTool,
+  settledCount,
+  stableReads,
+  startScene,
+} from "./helpers";
 
 const PAINT_TEST_TIMEOUT_MS = 90_000;
-
-const canvasPoint = async (
-  page: Page,
-  at: { x: number; y: number },
-): Promise<{ x: number; y: number }> => {
-  const box = await page.getByLabel("Particle simulation").boundingBox();
-  if (box === null) throw new Error("no canvas");
-  return { x: box.x + box.width * at.x, y: box.y + box.height * at.y };
-};
-
-const drag = async (
-  page: Page,
-  from: { x: number; y: number },
-  to: { x: number; y: number },
-): Promise<void> => {
-  const start = await canvasPoint(page, from);
-  const end = await canvasPoint(page, to);
-  await page.mouse.move(start.x, start.y);
-  await page.mouse.down();
-  await page.mouse.move(end.x, end.y, { steps: 30 });
-  await page.mouse.up();
-};
-
-const particles = (stats: Locator) => async (): Promise<number> =>
-  readStat(stats, "Particles");
-
-const SETTLED_STATS_MS = 1_500;
-
-const settledCount = async (stats: Locator): Promise<number> => {
-  const windowEnd = Date.now() + SETTLED_STATS_MS;
-  let count = 0;
-  while (Date.now() < windowEnd) count = await particles(stats)();
-  return count;
-};
 
 for (const { tool, drawsSolid } of [
   { tool: "water" as const, drawsSolid: false },

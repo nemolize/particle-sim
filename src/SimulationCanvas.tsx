@@ -2,10 +2,11 @@ import { useEffect, useRef, useState } from "react";
 
 import type { Settings } from "@/settings";
 import { domainWidthFor, gridColumnsFor } from "@/sim/domain";
+import { Eraser } from "@/sim/erase";
 import { FrameMeter, type FrameTiming } from "@/sim/frameMeter";
 import { Simulator } from "@/sim/gpu/simulator";
 import type { Vec2 } from "@/sim/motion";
-import { Brush, materialOf } from "@/sim/paint";
+import { Brush } from "@/sim/paint";
 import { Press } from "@/sim/press";
 import type { Stats } from "@/sim/stats";
 import type { Pointer } from "@/sim/uniforms";
@@ -48,6 +49,7 @@ export const SimulationCanvas = ({
   const readGravityRef = useRef(readGravity);
   const pointerRef = useRef<Pointer>({ x: 0, y: 0, pressed: false });
   const brushRef = useRef(new Brush());
+  const eraserRef = useRef(new Eraser());
   useEffect(() => {
     settingsRef.current = settings;
     pausedRef.current = paused;
@@ -63,7 +65,8 @@ export const SimulationCanvas = ({
     let frameId = 0;
 
     const brush = brushRef.current;
-    const press = new Press(pointerRef.current, brush);
+    const eraser = eraserRef.current;
+    const press = new Press(pointerRef.current, brush, eraser);
     let gridColumns = 0;
     let relayoutTimer: ReturnType<typeof setTimeout> | undefined;
     const resize = (): void => {
@@ -99,7 +102,7 @@ export const SimulationCanvas = ({
       track(event);
       press.down(
         event,
-        materialOf(settingsRef.current.tool),
+        settingsRef.current.tool,
         domainWidthFor(gridColumns),
         settingsRef.current.brushRadius,
       );
@@ -143,6 +146,7 @@ export const SimulationCanvas = ({
                 step: !pausedRef.current,
                 readStats: frame % STATS_INTERVAL_FRAMES === 0,
                 paint: brush.take(),
+                erase: eraser.take(),
               },
             )
             .then((stats) => {
@@ -188,6 +192,7 @@ export const SimulationCanvas = ({
   const { scene } = settings;
   useEffect(() => {
     brushRef.current.clear();
+    eraserRef.current.clear();
     if (ready) simulatorRef.current?.load(scene);
   }, [ready, scene, resetToken]);
 

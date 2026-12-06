@@ -40,6 +40,7 @@ const TOOL_HINTS: Record<Tool, string> = {
   repel: "Press and drag on the particles to repel them.",
   water: "Click or drag on the canvas to add water.",
   solid: "Click or drag on the canvas to add solid.",
+  erase: "Click or drag on the canvas to erase particles.",
 };
 
 const SELECT_CLASS =

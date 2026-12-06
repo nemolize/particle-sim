@@ -152,7 +152,7 @@ it("hands the tool chosen on the toolbar to the canvas with the panel closed", a
   );
 });
 
-it("offers the brush size only with a painting tool, and keeps it across tools", async () => {
+it("offers the brush size only with a painting or erasing tool, and keeps it across tools", async () => {
   vi.stubGlobal("navigator", { gpu: {} });
   const user = userEvent.setup();
   render(<App />);
@@ -167,6 +167,8 @@ it("offers the brush size only with a painting tool, and keeps it across tools",
   await user.click(screen.getByRole("button", { name: "Repel" }));
   expect(screen.queryByLabelText("Brush size")).toBeNull();
   await user.click(screen.getByRole("button", { name: "Solid" }));
+  expect(screen.getByLabelText("Brush size")).toHaveValue("0.1");
+  await user.click(screen.getByRole("button", { name: "Eraser" }));
   expect(screen.getByLabelText("Brush size")).toHaveValue("0.1");
 });
 

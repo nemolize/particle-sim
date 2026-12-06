@@ -25,6 +25,7 @@ export class Painter {
     });
   }
 
+  /** Paint candidates and erase segments share the buffer; each is consumed in the submission that follows its write. */
   write(batch: Float32Array<ArrayBuffer>): void {
     this.device.queue.writeBuffer(this.candidates, 0, batch);
   }

@@ -56,6 +56,10 @@ export const MAX_PAINT_CANDIDATES = 8192;
 /** Floats per paint candidate, a WGSL `vec4f`: x, y, material, unused. */
 export const CANDIDATE_STRIDE = 4;
 
+/** Floats per erase segment, two `vec4f` in the candidates buffer: x0, y0, x1, y1, then the radius and three unused. */
+export const ERASE_STRIDE = 8;
+export const MAX_ERASE_SEGMENTS = 256;
+
 /**
  * A painted particle is refused where one is closer than this, or its cell already holds
  * four; just under a spacing, so lattice neighbours accept each other.
