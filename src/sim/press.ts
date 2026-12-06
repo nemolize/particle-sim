@@ -1,4 +1,7 @@
-import type { Brush } from "./paint";
+import type { Tool } from "@/settings";
+
+import type { Eraser } from "./erase";
+import { type Brush, materialOf } from "./paint";
 import type { Pointer } from "./uniforms";
 
 export interface PressEvent {
@@ -12,33 +15,35 @@ const MAIN_BUTTON = 0;
 const MAIN_BUTTON_BIT = 1;
 
 /**
- * Turns presses on the canvas into the pointer force and the brush stroke. `pointer`
- * holds the position, which the caller updates before each call.
+ * Turns presses on the canvas into the pointer force and the brush or eraser stroke.
+ * `pointer` holds the position, which the caller updates before each call.
  */
 export class Press {
   private pressId: number | undefined;
   private strokeId: number | undefined;
   private readonly pointer: Pointer;
   private readonly brush: Brush;
+  private readonly eraser: Eraser;
 
-  constructor(pointer: Pointer, brush: Brush) {
+  constructor(pointer: Pointer, brush: Brush, eraser: Eraser) {
     this.pointer = pointer;
     this.brush = brush;
+    this.eraser = eraser;
   }
 
-  /** A press with `material` draws it; one without pushes or pulls. */
-  down(
-    event: PressEvent,
-    material: number | undefined,
-    width: number,
-    radius: number,
-  ): void {
+  down(event: PressEvent, tool: Tool, width: number, radius: number): void {
     if (event.button !== MAIN_BUTTON) return;
     this.pointer.pressed = true;
     this.pressId = event.pointerId;
-    if (material === undefined || !event.isPrimary) return;
-    this.strokeId = event.pointerId;
-    this.brush.start(this.pointer, material, width, radius);
+    if (!event.isPrimary) return;
+    const material = materialOf(tool);
+    if (material !== undefined) {
+      this.strokeId = event.pointerId;
+      this.brush.start(this.pointer, material, width, radius);
+    } else if (tool === "erase") {
+      this.strokeId = event.pointerId;
+      this.eraser.start(this.pointer, radius);
+    }
   }
 
   move(event: PressEvent, width: number): void {
@@ -49,7 +54,9 @@ export class Press {
       this.up(event);
       return;
     }
-    if (pointerId === this.strokeId) this.brush.move(this.pointer, width);
+    if (pointerId !== this.strokeId) return;
+    this.brush.move(this.pointer, width);
+    this.eraser.move(this.pointer);
   }
 
   up(event: PressEvent): void {
@@ -58,5 +65,6 @@ export class Press {
     if (event.pointerId !== this.strokeId) return;
     this.strokeId = undefined;
     this.brush.end();
+    this.eraser.end();
   }
 }

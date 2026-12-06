@@ -5,6 +5,7 @@ import type { Vec2 } from "../motion";
 import {
   BIN_CAPACITY,
   CANDIDATE_STRIDE,
+  ERASE_STRIDE,
   GRID_ROWS,
   MAX_GRID_COLUMNS,
   PAINT_LIMIT,
@@ -47,7 +48,9 @@ type Pipelines = Record<
   | "chooseShift"
   | "applyShift"
   | "fillOccupancy"
-  | "appendPainted",
+  | "appendPainted"
+  | "markErased"
+  | "compactErased",
   GPUComputePipeline
 >;
 
@@ -190,6 +193,8 @@ export class Simulator {
           applyShift: pipeline("applyShift"),
           fillOccupancy: pipeline("fillOccupancy"),
           appendPainted: pipeline("appendPainted"),
+          markErased: pipeline("markErased"),
+          compactErased: pipeline("compactErased"),
         },
         renderer,
         painter: new Painter(device),
@@ -271,7 +276,7 @@ export class Simulator {
 
   /**
    * Advance one rendered frame under gravity `pull` (units of 1 g) and draw it.
-   * Free positions in `paint` are appended after the step; a stale scene drops them.
+   * `erase` segments remove particles before the step, `paint` appends after it; a stale scene drops both.
    * With `readStats`, the particle buffer is copied back and summarised; resolves undefined when a previous
    * read is still pending or nothing was requested.
    */
@@ -283,11 +288,16 @@ export class Simulator {
       step: boolean;
       readStats: boolean;
       paint: Float32Array<ArrayBuffer> | undefined;
+      erase: Float32Array<ArrayBuffer> | undefined;
     },
   ): Promise<Stats | undefined> {
     const { scenario } = this;
     if (scenario === undefined) return undefined;
 
+    if (options.erase !== undefined && !this.resizedSinceLoad) {
+      await this.erase(scenario, settings, pointer, pull, options.erase);
+      if (this.scenario !== scenario) return undefined;
+    }
     const paint = this.resizedSinceLoad ? undefined : options.paint;
     const { count } = scenario;
     this.device.queue.writeBuffer(
@@ -380,6 +390,40 @@ export class Simulator {
     } finally {
       this.reading = false;
     }
+  }
+
+  /** Runs on its own submission: the draw below needs the count that is left. */
+  private async erase(
+    scenario: Scenario,
+    settings: Settings,
+    pointer: Pointer,
+    pull: Vec2,
+    segments: Float32Array<ArrayBuffer>,
+  ): Promise<void> {
+    this.device.queue.writeBuffer(
+      this.uniforms,
+      0,
+      packUniforms(
+        settings,
+        scenario.count,
+        pointer,
+        pull,
+        this.gridColumns,
+        segments.length / ERASE_STRIDE,
+      ),
+    );
+    this.painter.write(segments);
+    const encoder = this.device.createCommandEncoder();
+    const pass = encoder.beginComputePass();
+    pass.setBindGroup(0, scenario.computeGroup);
+    pass.setPipeline(this.pipelines.markErased);
+    pass.dispatchWorkgroups(workgroups(scenario.count));
+    pass.setPipeline(this.pipelines.compactErased);
+    pass.dispatchWorkgroups(1);
+    pass.end();
+    this.painter.copyCount(encoder);
+    this.device.queue.submit([encoder.finish()]);
+    scenario.count = (await this.painter.readCount()) ?? scenario.count;
   }
 
   private encodePaint(encoder: GPUCommandEncoder, scenario: Scenario): void {

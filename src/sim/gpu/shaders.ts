@@ -67,7 +67,7 @@ ${COMMON}
 @group(0) @binding(4) var<storage, read_write> binCounts: array<atomic<u32>>;
 @group(0) @binding(5) var<storage, read_write> binItems: array<u32>;
 @group(0) @binding(6) var<storage, read_write> shifts: array<vec2f>;
-// Per candidate: x, y, material, unused.
+// Per candidate: x, y, material, unused. An erase segment takes two: its ends, then the radius.
 @group(0) @binding(7) var<storage, read> candidates: array<vec4f>;
 @group(0) @binding(8) var<storage, read_write> paintedCount: u32;
 
@@ -344,5 +344,37 @@ fn appendPainted() {
     count++;
   }
   paintedCount = count;
+}
+
+// paintCount holds the segment count; the erased flag goes in shifts, which the next step overwrites.
+@compute @workgroup_size(64)
+fn markErased(@builtin(global_invocation_id) id: vec3u) {
+  if (id.x >= params.count) { return; }
+  let x = particles[id.x].x;
+  var erased = 0.0;
+  for (var i = 0u; i < params.paintCount; i++) {
+    let ends = candidates[2u * i];
+    let a = ends.xy;
+    let ab = ends.zw - a;
+    let length2 = dot(ab, ab);
+    var along = 0.0;
+    if (length2 > 0.0) { along = clamp(dot(x - a, ab) / length2, 0.0, 1.0); }
+    if (distance(x, a + along * ab) <= candidates[2u * i + 1u].x) {
+      erased = 1.0;
+      break;
+    }
+  }
+  shifts[id.x] = vec2f(erased, 0.0);
+}
+
+@compute @workgroup_size(1)
+fn compactErased() {
+  var kept = 0u;
+  for (var i = 0u; i < params.count; i++) {
+    if (shifts[i].x != 0.0) { continue; }
+    if (kept != i) { particles[kept] = particles[i]; }
+    kept++;
+  }
+  paintedCount = kept;
 }
 `;

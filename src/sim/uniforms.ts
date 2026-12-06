@@ -18,6 +18,7 @@ const POINTER_SIGN: Record<Tool, number> = {
   repel: -1,
   water: 0,
   solid: 0,
+  erase: 0,
 };
 
 /**

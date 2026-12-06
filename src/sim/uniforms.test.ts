@@ -37,8 +37,8 @@ it("matches the field order of the WGSL Params struct", () => {
   expect(uints[11]).toBe(0);
 });
 
-it.each(["water", "solid"] as const)(
-  "puts no force on the particles while painting %s",
+it.each(["water", "solid", "erase"] as const)(
+  "puts no force on the particles while using the %s tool",
   (tool) => {
     expect(pack(true, tool).floats[8]).toBe(0);
   },

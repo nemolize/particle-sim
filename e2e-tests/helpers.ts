@@ -62,3 +62,37 @@ export const stableReads = (stats: Locator) => {
     return reads;
   };
 };
+
+export const canvasPoint = async (
+  page: Page,
+  at: { x: number; y: number },
+): Promise<{ x: number; y: number }> => {
+  const box = await page.getByLabel("Particle simulation").boundingBox();
+  if (box === null) throw new Error("no canvas");
+  return { x: box.x + box.width * at.x, y: box.y + box.height * at.y };
+};
+
+export const drag = async (
+  page: Page,
+  from: { x: number; y: number },
+  to: { x: number; y: number },
+): Promise<void> => {
+  const start = await canvasPoint(page, from);
+  const end = await canvasPoint(page, to);
+  await page.mouse.move(start.x, start.y);
+  await page.mouse.down();
+  await page.mouse.move(end.x, end.y, { steps: 30 });
+  await page.mouse.up();
+};
+
+export const particles = (stats: Locator) => async (): Promise<number> =>
+  readStat(stats, "Particles");
+
+const SETTLED_STATS_MS = 1_500;
+
+export const settledCount = async (stats: Locator): Promise<number> => {
+  const windowEnd = Date.now() + SETTLED_STATS_MS;
+  let count = 0;
+  while (Date.now() < windowEnd) count = await particles(stats)();
+  return count;
+};

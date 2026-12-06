@@ -17,12 +17,16 @@ const TOOL_MATERIAL: Record<Tool, number | undefined> = {
   repel: undefined,
   water: MATERIAL_FLUID,
   solid: MATERIAL_SOLID,
+  erase: undefined,
 };
 
 export const materialOf = (tool: Tool): number | undefined =>
   TOOL_MATERIAL[tool];
 
-interface Point {
+export const usesBrush = (tool: Tool): boolean =>
+  tool === "erase" || materialOf(tool) !== undefined;
+
+export interface Point {
   x: number;
   y: number;
 }

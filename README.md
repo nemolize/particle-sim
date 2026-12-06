@@ -29,13 +29,13 @@ have equal density, so a solid in a pool is neutrally buoyant.
 
 Pick a scene (a dam break, a drop into a pool, two colliding blobs, an elastic
 block landing on the floor, a block dropped into a pool, straight or tilted, or an empty
-domain). The toolbar chooses what a press on the canvas does: `Attract` or `Repel` the particles,
-or add `Water` or `Solid` by clicking and dragging, with a `Brush size` slider beside the tools. The `Settings` button opens a panel that
+domain). The toolbar chooses what a press on the canvas does: `Attract` or `Repel` the particles, add
+`Water` or `Solid` by clicking and dragging, or remove particles with the `Eraser`, with a `Brush size` slider beside the tools. The `Settings` button opens a panel that
 changes the fluid and solid stiffness and gravity, pauses, and resets; its statistics are read back
 from the GPU a few times per second.
 
-Painting adds particles only where there is room, up to a limit per scene, and `Reset`, a scene
-change or a window resize that changes the domain removes them. A painted solid starts to fall at once,
+Painting adds particles only where there is room, up to a limit per scene; the `Eraser` frees the room it
+removes, and `Reset`, a scene change or a window resize that changes the domain removes them all. A painted solid starts to fall at once,
 so one drawn slowly can come apart; drawn while paused, it stays in one piece. A stroke fills each
 spot once, so press again to refill one that has emptied.
 

@@ -19,7 +19,7 @@ export const SCENE_LABELS: Record<Scene, string> = {
   empty: "Empty",
 };
 
-export const TOOLS = ["attract", "repel", "water", "solid"] as const;
+export const TOOLS = ["attract", "repel", "water", "solid", "erase"] as const;
 export type Tool = (typeof TOOLS)[number];
 
 export const TOOL_LABELS: Record<Tool, string> = {
@@ -27,6 +27,7 @@ export const TOOL_LABELS: Record<Tool, string> = {
   repel: "Repel",
   water: "Water",
   solid: "Solid",
+  erase: "Eraser",
 };
 
 export interface Settings {
