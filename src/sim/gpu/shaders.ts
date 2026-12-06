@@ -27,7 +27,8 @@ struct Params {
   pointerAccel: f32,
   solidStiffness: f32,
   gridColumns: u32,
-  paintCount: u32,
+  // Candidates or erase segments in this submission.
+  batchCount: u32,
 }
 
 struct Particle {
@@ -69,7 +70,7 @@ ${COMMON}
 @group(0) @binding(6) var<storage, read_write> shifts: array<vec2f>;
 // Per candidate: x, y, material, unused. An erase segment takes two: its ends, then the radius.
 @group(0) @binding(7) var<storage, read> candidates: array<vec4f>;
-@group(0) @binding(8) var<storage, read_write> paintedCount: u32;
+@group(0) @binding(8) var<storage, read_write> resultCount: u32;
 
 // A window resize can narrow the domain under particles; keep the 3x3 stencil inside the grid.
 fn insideDomain(x: vec2f) -> vec2f {
@@ -331,7 +332,7 @@ fn isFree(x: vec2f) -> bool {
 @compute @workgroup_size(1)
 fn appendPainted() {
   var count = params.count;
-  for (var i = 0u; i < params.paintCount; i++) {
+  for (var i = 0u; i < params.batchCount; i++) {
     if (count >= arrayLength(&particles)) { break; }
     let candidate = candidates[i];
     let x = candidate.xy;
@@ -343,16 +344,16 @@ fn appendPainted() {
     atomicStore(&binCounts[bin], slot + 1u);
     count++;
   }
-  paintedCount = count;
+  resultCount = count;
 }
 
-// paintCount holds the segment count; the erased flag goes in shifts, which the next step overwrites.
+// The erased flag goes in shifts, which the next step overwrites.
 @compute @workgroup_size(64)
 fn markErased(@builtin(global_invocation_id) id: vec3u) {
   if (id.x >= params.count) { return; }
   let x = particles[id.x].x;
   var erased = 0.0;
-  for (var i = 0u; i < params.paintCount; i++) {
+  for (var i = 0u; i < params.batchCount; i++) {
     let ends = candidates[2u * i];
     let a = ends.xy;
     let ab = ends.zw - a;
@@ -375,6 +376,6 @@ fn compactErased() {
     if (kept != i) { particles[kept] = particles[i]; }
     kept++;
   }
-  paintedCount = kept;
+  resultCount = kept;
 }
 `;

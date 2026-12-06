@@ -31,7 +31,7 @@ export const packUniforms = (
   pointer: Pointer,
   pull: Vec2,
   gridColumns: number,
-  paintCount = 0,
+  batchCount = 0,
 ): ArrayBuffer => {
   const buffer = new ArrayBuffer(UNIFORM_BYTES);
   const floats = new Float32Array(buffer);
@@ -48,6 +48,6 @@ export const packUniforms = (
     : 0;
   floats[9] = settings.solidStiffness;
   new Uint32Array(buffer)[10] = gridColumns;
-  new Uint32Array(buffer)[11] = paintCount;
+  new Uint32Array(buffer)[11] = batchCount;
   return buffer;
 };

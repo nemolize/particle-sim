@@ -12,19 +12,21 @@ import {
 
 const WALL = WALL_CELLS * CELL_SIZE;
 
-const TOOL_MATERIAL: Record<Tool, number | undefined> = {
-  attract: undefined,
-  repel: undefined,
-  water: MATERIAL_FLUID,
-  solid: MATERIAL_SOLID,
-  erase: undefined,
+export type Stroke =
+  { kind: "push" } | { kind: "paint"; material: number } | { kind: "erase" };
+
+const TOOL_STROKE: Record<Tool, Stroke> = {
+  attract: { kind: "push" },
+  repel: { kind: "push" },
+  water: { kind: "paint", material: MATERIAL_FLUID },
+  solid: { kind: "paint", material: MATERIAL_SOLID },
+  erase: { kind: "erase" },
 };
 
-export const materialOf = (tool: Tool): number | undefined =>
-  TOOL_MATERIAL[tool];
+export const strokeOf = (tool: Tool): Stroke => TOOL_STROKE[tool];
 
-export const usesBrush = (tool: Tool): boolean =>
-  tool === "erase" || materialOf(tool) !== undefined;
+export const showsBrushSize = (tool: Tool): boolean =>
+  strokeOf(tool).kind !== "push";
 
 export interface Point {
   x: number;

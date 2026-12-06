@@ -1,7 +1,7 @@
 import type { Tool } from "@/settings";
 
 import type { Eraser } from "./erase";
-import { type Brush, materialOf } from "./paint";
+import { type Brush, strokeOf } from "./paint";
 import type { Pointer } from "./uniforms";
 
 export interface PressEvent {
@@ -36,12 +36,14 @@ export class Press {
     this.pointer.pressed = true;
     this.pressId = event.pointerId;
     if (!event.isPrimary) return;
-    const material = materialOf(tool);
-    if (material !== undefined) {
-      this.strokeId = event.pointerId;
-      this.brush.start(this.pointer, material, width, radius);
-    } else if (tool === "erase") {
-      this.strokeId = event.pointerId;
+    this.brush.end();
+    this.eraser.end();
+    const stroke = strokeOf(tool);
+    if (stroke.kind === "push") return;
+    this.strokeId = event.pointerId;
+    if (stroke.kind === "paint") {
+      this.brush.start(this.pointer, stroke.material, width, radius);
+    } else {
       this.eraser.start(this.pointer, radius);
     }
   }

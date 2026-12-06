@@ -1,5 +1,5 @@
 import { BRUSH_RADIUS_RANGE, type Tool, TOOL_LABELS, TOOLS } from "@/settings";
-import { usesBrush } from "@/sim/paint";
+import { showsBrushSize } from "@/sim/paint";
 
 interface Props {
   tool: Tool;
@@ -36,7 +36,7 @@ export const Toolbar = ({
         </button>
       ))}
     </div>
-    {usesBrush(tool) ? (
+    {showsBrushSize(tool) ? (
       <label className="pointer-events-auto flex items-center gap-2 rounded-lg bg-black/60 px-3 py-1.5 text-sm font-medium text-white">
         Brush size
         <input

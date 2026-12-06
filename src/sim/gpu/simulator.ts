@@ -414,6 +414,12 @@ export class Simulator {
     );
     this.painter.write(segments);
     const encoder = this.device.createCommandEncoder();
+    this.encodeErase(encoder, scenario);
+    this.device.queue.submit([encoder.finish()]);
+    scenario.count = (await this.painter.readCount()) ?? scenario.count;
+  }
+
+  private encodeErase(encoder: GPUCommandEncoder, scenario: Scenario): void {
     const pass = encoder.beginComputePass();
     pass.setBindGroup(0, scenario.computeGroup);
     pass.setPipeline(this.pipelines.markErased);
@@ -422,8 +428,6 @@ export class Simulator {
     pass.dispatchWorkgroups(1);
     pass.end();
     this.painter.copyCount(encoder);
-    this.device.queue.submit([encoder.finish()]);
-    scenario.count = (await this.painter.readCount()) ?? scenario.count;
   }
 
   private encodePaint(encoder: GPUCommandEncoder, scenario: Scenario): void {

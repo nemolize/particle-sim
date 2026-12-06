@@ -132,3 +132,13 @@ it("erases with the radius the press was given", () => {
   press.down(MOUSE, "erase", WIDTH, BRUSH_RADIUS_RANGE.max);
   expect(eraser.take()?.[4]).toBeCloseTo(BRUSH_RADIUS_RANGE.max);
 });
+
+it("ends a stroke whose release was lost when another begins", () => {
+  press.down(MOUSE, "erase", WIDTH, RADIUS);
+  eraser.take();
+  press.down(MOUSE, "water", WIDTH, RADIUS);
+  brush.take();
+  moveTo(0.5);
+  expect(eraser.take()).toBeUndefined();
+  expect(brush.take()).toBeDefined();
+});

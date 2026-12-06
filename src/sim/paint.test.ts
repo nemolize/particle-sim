@@ -3,7 +3,7 @@ import { expect, it } from "vitest";
 import { BRUSH_RADIUS_RANGE, DEFAULT_SETTINGS } from "@/settings";
 
 import { domainWidthFor } from "./domain";
-import { Brush, materialOf, usesBrush } from "./paint";
+import { Brush, showsBrushSize, strokeOf } from "./paint";
 import {
   CANDIDATE_STRIDE,
   CELL_SIZE,
@@ -20,20 +20,26 @@ import {
 const WIDTH = 1;
 const RADIUS = DEFAULT_SETTINGS.brushRadius;
 
-it("draws a material only with the water and solid tools", () => {
-  expect(materialOf("water")).toBe(MATERIAL_FLUID);
-  expect(materialOf("solid")).toBe(MATERIAL_SOLID);
-  expect(materialOf("attract")).toBeUndefined();
-  expect(materialOf("repel")).toBeUndefined();
-  expect(materialOf("erase")).toBeUndefined();
+it("gives each tool one kind of stroke, drawing a material only with water and solid", () => {
+  expect(strokeOf("water")).toEqual({
+    kind: "paint",
+    material: MATERIAL_FLUID,
+  });
+  expect(strokeOf("solid")).toEqual({
+    kind: "paint",
+    material: MATERIAL_SOLID,
+  });
+  expect(strokeOf("erase")).toEqual({ kind: "erase" });
+  expect(strokeOf("attract")).toEqual({ kind: "push" });
+  expect(strokeOf("repel")).toEqual({ kind: "push" });
 });
 
-it("covers a disc with the drawing tools and the eraser, not the pushing ones", () => {
-  expect(usesBrush("water")).toBe(true);
-  expect(usesBrush("solid")).toBe(true);
-  expect(usesBrush("erase")).toBe(true);
-  expect(usesBrush("attract")).toBe(false);
-  expect(usesBrush("repel")).toBe(false);
+it("shows the brush size with the drawing tools and the eraser, not the pushing ones", () => {
+  expect(showsBrushSize("water")).toBe(true);
+  expect(showsBrushSize("solid")).toBe(true);
+  expect(showsBrushSize("erase")).toBe(true);
+  expect(showsBrushSize("attract")).toBe(false);
+  expect(showsBrushSize("repel")).toBe(false);
 });
 
 const takeAll = (brush: Brush) => {
