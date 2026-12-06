@@ -1,9 +1,10 @@
 import { expect, it } from "vitest";
 
+import { BRUSH_RADIUS_RANGE, DEFAULT_SETTINGS } from "@/settings";
+
 import { domainWidthFor } from "./domain";
 import { Brush, materialOf } from "./paint";
 import {
-  BRUSH_RADIUS,
   CANDIDATE_STRIDE,
   CELL_SIZE,
   GRID_ROWS,
@@ -17,6 +18,7 @@ import {
 } from "./params";
 
 const WIDTH = 1;
+const RADIUS = DEFAULT_SETTINGS.brushRadius;
 
 it("draws a material only with the water and solid tools", () => {
   expect(materialOf("water")).toBe(MATERIAL_FLUID);
@@ -41,23 +43,66 @@ const takeAll = (brush: Brush) => {
 
 it("covers a disc of the brush radius with lattice points of the material", () => {
   const brush = new Brush();
-  brush.start({ x: 0.5, y: 0.5 }, MATERIAL_SOLID, WIDTH);
+  brush.start({ x: 0.5, y: 0.5 }, MATERIAL_SOLID, WIDTH, RADIUS);
   const points = takeAll(brush);
 
-  const expected = (Math.PI * BRUSH_RADIUS ** 2) / PARTICLE_SPACING ** 2;
+  const expected = (Math.PI * RADIUS ** 2) / PARTICLE_SPACING ** 2;
   expect(points.length).toBeGreaterThan(expected * 0.9);
   expect(points.length).toBeLessThan(expected * 1.1);
   for (const { x, y, material } of points) {
-    expect(Math.hypot(x - 0.5, y - 0.5)).toBeLessThanOrEqual(BRUSH_RADIUS);
+    expect(Math.hypot(x - 0.5, y - 0.5)).toBeLessThanOrEqual(RADIUS);
     expect((x / PARTICLE_SPACING) % 1).toBeCloseTo(0.5);
     expect((y / PARTICLE_SPACING) % 1).toBeCloseTo(0.5);
     expect(material).toBe(MATERIAL_SOLID);
   }
 });
 
+it.each([BRUSH_RADIUS_RANGE.min, BRUSH_RADIUS_RANGE.max])(
+  "covers a disc of radius %s when the stroke starts with it",
+  (radius) => {
+    const brush = new Brush();
+    brush.start({ x: 0.5, y: 0.5 }, MATERIAL_FLUID, WIDTH, radius);
+    const points = takeAll(brush);
+
+    const expected = (Math.PI * radius ** 2) / PARTICLE_SPACING ** 2;
+    expect(points.length).toBeGreaterThan(expected * 0.8);
+    expect(points.length).toBeLessThan(expected * 1.2);
+    for (const { x, y } of points) {
+      expect(Math.hypot(x - 0.5, y - 0.5)).toBeLessThanOrEqual(radius);
+    }
+  },
+);
+
+it("keeps the radius a stroke started with while it moves, and takes a new one on the next", () => {
+  const brush = new Brush();
+  brush.start(
+    { x: 0.3, y: 0.5 },
+    MATERIAL_FLUID,
+    WIDTH,
+    BRUSH_RADIUS_RANGE.min,
+  );
+  brush.move({ x: 0.6, y: 0.5 }, WIDTH);
+  const first = takeAll(brush);
+  for (const { y } of first) {
+    expect(Math.abs(y - 0.5)).toBeLessThanOrEqual(BRUSH_RADIUS_RANGE.min);
+  }
+
+  brush.end();
+  brush.start(
+    { x: 0.3, y: 0.2 },
+    MATERIAL_FLUID,
+    WIDTH,
+    BRUSH_RADIUS_RANGE.max,
+  );
+  const second = takeAll(brush);
+  expect(Math.max(...second.map(({ y }) => Math.abs(y - 0.2)))).toBeGreaterThan(
+    BRUSH_RADIUS_RANGE.min * 2,
+  );
+});
+
 it("covers the whole path of a fast drag without a gap", () => {
   const brush = new Brush();
-  brush.start({ x: 0.2, y: 0.5 }, MATERIAL_FLUID, WIDTH);
+  brush.start({ x: 0.2, y: 0.5 }, MATERIAL_FLUID, WIDTH, RADIUS);
   brush.move({ x: 0.8, y: 0.5 }, WIDTH);
   const columns = new Set(
     takeAll(brush).map(({ x }) => Math.floor(x / PARTICLE_SPACING)),
@@ -73,7 +118,7 @@ it("covers the whole path of a fast drag without a gap", () => {
 
 it("offers each position once, however a held pointer jitters", () => {
   const brush = new Brush();
-  brush.start({ x: 0.5, y: 0.5 }, MATERIAL_FLUID, WIDTH);
+  brush.start({ x: 0.5, y: 0.5 }, MATERIAL_FLUID, WIDTH, RADIUS);
   const disc = takeAll(brush).length;
   const jitter = () => {
     for (const [dx, dy] of [
@@ -100,16 +145,16 @@ it("offers each position once, however a held pointer jitters", () => {
 
 it("offers a position again in a new stroke", () => {
   const brush = new Brush();
-  brush.start({ x: 0.5, y: 0.5 }, MATERIAL_FLUID, WIDTH);
+  brush.start({ x: 0.5, y: 0.5 }, MATERIAL_FLUID, WIDTH, RADIUS);
   const first = takeAll(brush).length;
   brush.end();
-  brush.start({ x: 0.5, y: 0.5 }, MATERIAL_FLUID, WIDTH);
+  brush.start({ x: 0.5, y: 0.5 }, MATERIAL_FLUID, WIDTH, RADIUS);
   expect(takeAll(brush)).toHaveLength(first);
 });
 
 it("keeps painting through a drag made of tiny steps", () => {
   const brush = new Brush();
-  brush.start({ x: 0.3, y: 0.5 }, MATERIAL_FLUID, WIDTH);
+  brush.start({ x: 0.3, y: 0.5 }, MATERIAL_FLUID, WIDTH, RADIUS);
   takeAll(brush);
   for (let x = 0.3; x <= 0.5; x += PARTICLE_SPACING / 4) {
     brush.move({ x, y: 0.5 }, WIDTH);
@@ -121,7 +166,7 @@ it("keeps painting through a drag made of tiny steps", () => {
 it("adds nothing for a move outside a stroke", () => {
   const brush = new Brush();
   brush.move({ x: 0.5, y: 0.5 }, WIDTH);
-  brush.start({ x: 0.5, y: 0.5 }, MATERIAL_FLUID, WIDTH);
+  brush.start({ x: 0.5, y: 0.5 }, MATERIAL_FLUID, WIDTH, RADIUS);
   brush.end();
   takeAll(brush);
   brush.move({ x: 0.7, y: 0.5 }, WIDTH);
@@ -130,7 +175,7 @@ it("adds nothing for a move outside a stroke", () => {
 
 it("forgets the waiting positions and the stroke when cleared", () => {
   const brush = new Brush();
-  brush.start({ x: 0.5, y: 0.5 }, MATERIAL_FLUID, WIDTH);
+  brush.start({ x: 0.5, y: 0.5 }, MATERIAL_FLUID, WIDTH, RADIUS);
   brush.clear();
   brush.move({ x: 0.7, y: 0.5 }, WIDTH);
   expect(brush.take()).toBeUndefined();
@@ -143,7 +188,7 @@ it.each([
   { x: 0.5, y: 0.98 },
 ])("keeps a press at ($x, $y) off the walls", (edge) => {
   const brush = new Brush();
-  brush.start(edge, MATERIAL_FLUID, WIDTH);
+  brush.start(edge, MATERIAL_FLUID, WIDTH, RADIUS);
   const points = takeAll(brush);
   expect(points.length).toBeGreaterThan(0);
   for (const { x, y } of points) {
@@ -157,7 +202,7 @@ it.each([
 
 it("hands out a long stroke in batches of at most the buffer's size", () => {
   const brush = new Brush();
-  brush.start({ x: 0.1, y: 0.2 }, MATERIAL_FLUID, 3);
+  brush.start({ x: 0.1, y: 0.2 }, MATERIAL_FLUID, 3, RADIUS);
   brush.move({ x: 2.9, y: 0.2 }, 3);
   const first = brush.take();
   expect(first).toHaveLength(MAX_PAINT_CANDIDATES * CANDIDATE_STRIDE);

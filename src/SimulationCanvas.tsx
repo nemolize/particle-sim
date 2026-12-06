@@ -101,6 +101,7 @@ export const SimulationCanvas = ({
         event,
         materialOf(settingsRef.current.tool),
         domainWidthFor(gridColumns),
+        settingsRef.current.brushRadius,
       );
     };
     const onPointerUp = (event: PointerEvent): void => {

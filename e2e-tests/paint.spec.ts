@@ -1,5 +1,6 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
 
+import { BRUSH_RADIUS_RANGE } from "../src/settings";
 import { PAINT_LIMIT } from "../src/sim/params";
 import { readStat, selectTool, stableReads, startScene } from "./helpers";
 
@@ -71,6 +72,35 @@ for (const { tool, drawsSolid } of [
     await expect.poll(particles(stats)).toBe(0);
   });
 }
+
+test("should paint a larger disc with a larger brush size", async ({
+  page,
+}) => {
+  test.setTimeout(PAINT_TEST_TIMEOUT_MS);
+  const stats = await startScene(page, "empty");
+  await page.getByRole("button", { name: "Pause" }).click();
+  await selectTool(page, "water");
+  const size = page.getByLabel("Brush size");
+
+  const clickAt = async (at: { x: number; y: number }): Promise<number> => {
+    const before = await settledCount(stats);
+    const point = await canvasPoint(page, at);
+    await page.mouse.click(point.x, point.y);
+    await expect.poll(particles(stats)).toBeGreaterThan(before);
+    return (await settledCount(stats)) - before;
+  };
+
+  await size.fill(String(BRUSH_RADIUS_RANGE.min));
+  const small = await clickAt({ x: 0.3, y: 0.5 });
+  await size.fill(String(BRUSH_RADIUS_RANGE.max));
+  const large = await clickAt({ x: 0.7, y: 0.5 });
+  const ratio = (BRUSH_RADIUS_RANGE.max / BRUSH_RADIUS_RANGE.min) ** 2;
+  expect(large / small).toBeGreaterThan(ratio * 0.6);
+  expect(large / small).toBeLessThan(ratio * 1.5);
+
+  await selectTool(page, "attract");
+  await expect(size).toHaveCount(0);
+});
 
 test("should paint while paused, only on free space, and move on Resume", async ({
   page,

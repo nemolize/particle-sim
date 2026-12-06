@@ -1,8 +1,9 @@
-import { act, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
 
 import App from "./App";
+import { DEFAULT_SETTINGS } from "./settings";
 
 vi.mock("@/SimulationCanvas", () => ({
   SimulationCanvas: ({
@@ -149,6 +150,24 @@ it("hands the tool chosen on the toolbar to the canvas with the panel closed", a
   expect(screen.getByLabelText("Particle simulation")).toHaveTextContent(
     "tool solid",
   );
+});
+
+it("offers the brush size only with a painting tool, and keeps it across tools", async () => {
+  vi.stubGlobal("navigator", { gpu: {} });
+  const user = userEvent.setup();
+  render(<App />);
+  expect(screen.queryByLabelText("Brush size")).toBeNull();
+
+  await user.click(screen.getByRole("button", { name: "Water" }));
+  const size = screen.getByLabelText("Brush size");
+  expect(size).toHaveValue(String(DEFAULT_SETTINGS.brushRadius));
+  fireEvent.change(size, { target: { value: "0.1" } });
+  expect(screen.getByLabelText("Brush size")).toHaveValue("0.1");
+
+  await user.click(screen.getByRole("button", { name: "Repel" }));
+  expect(screen.queryByLabelText("Brush size")).toBeNull();
+  await user.click(screen.getByRole("button", { name: "Solid" }));
+  expect(screen.getByLabelText("Brush size")).toHaveValue("0.1");
 });
 
 it("says so on the toolbar once the canvas reports the particle limit", async () => {

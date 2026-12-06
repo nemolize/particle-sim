@@ -36,12 +36,15 @@ export interface Settings {
   stiffness: number;
   solidStiffness: number;
   gravity: number;
+  brushRadius: number;
 }
 
 export const STIFFNESS_RANGE = { min: 100, max: 800, step: 50 } as const;
 /** The top end stays stable on the base time step, measured on the block scene. */
 export const SOLID_STIFFNESS_RANGE = { min: 50, max: 250, step: 25 } as const;
 export const GRAVITY_RANGE = { min: 0, max: 20, step: 0.5 } as const;
+/** Brush radius in domain units (the domain is one unit tall); chosen empirically, no fixed source. */
+export const BRUSH_RADIUS_RANGE = { min: 0.01, max: 0.12, step: 0.01 } as const;
 
 export const DEFAULT_SETTINGS: Settings = {
   scene: "dam",
@@ -49,6 +52,7 @@ export const DEFAULT_SETTINGS: Settings = {
   stiffness: 400,
   solidStiffness: 150,
   gravity: 9.8,
+  brushRadius: 0.03,
 };
 
 export const asScene = (value: string): Scene | undefined =>

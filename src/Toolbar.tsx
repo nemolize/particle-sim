@@ -1,12 +1,21 @@
-import { type Tool, TOOL_LABELS, TOOLS } from "@/settings";
+import { BRUSH_RADIUS_RANGE, type Tool, TOOL_LABELS, TOOLS } from "@/settings";
+import { materialOf } from "@/sim/paint";
 
 interface Props {
   tool: Tool;
+  brushRadius: number;
   paintLimitReached: boolean;
   onChange: (tool: Tool) => void;
+  onBrushRadiusChange: (radius: number) => void;
 }
 
-export const Toolbar = ({ tool, paintLimitReached, onChange }: Props) => (
+export const Toolbar = ({
+  tool,
+  brushRadius,
+  paintLimitReached,
+  onChange,
+  onBrushRadiusChange,
+}: Props) => (
   <div className="pointer-events-none absolute inset-x-0 top-14 flex flex-col items-center gap-1 sm:top-4">
     <div
       role="group"
@@ -27,6 +36,19 @@ export const Toolbar = ({ tool, paintLimitReached, onChange }: Props) => (
         </button>
       ))}
     </div>
+    {materialOf(tool) === undefined ? null : (
+      <label className="pointer-events-auto flex items-center gap-2 rounded-lg bg-black/60 px-3 py-1.5 text-sm font-medium text-white">
+        Brush size
+        <input
+          type="range"
+          {...BRUSH_RADIUS_RANGE}
+          value={brushRadius}
+          onChange={(event) => {
+            onBrushRadiusChange(event.target.valueAsNumber);
+          }}
+        />
+      </label>
+    )}
     {paintLimitReached ? (
       <p
         role="status"
