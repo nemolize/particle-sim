@@ -1,7 +1,6 @@
 import type { Tool } from "@/settings";
 
 import {
-  BRUSH_RADIUS,
   CANDIDATE_STRIDE,
   CELL_SIZE,
   MATERIAL_FLUID,
@@ -52,21 +51,21 @@ const lattice = (low: number, high: number, size: number): [number, number] => [
  * per stroke so that a held press cannot refill. The GPU decides whether one is free.
  */
 export class Brush {
-  private last: (Point & { material: number }) | undefined;
+  private last: (Point & { material: number; radius: number }) | undefined;
   private readonly offered = new Set<string>();
   private readonly pending = new Map<string, Candidate>();
 
-  start(point: Point, material: number, width: number): void {
-    this.last = { x: point.x, y: point.y, material };
+  start(point: Point, material: number, width: number, radius: number): void {
+    this.last = { x: point.x, y: point.y, material, radius };
     this.offered.clear();
-    this.cover(point, point, material, width);
+    this.cover(point, point, material, width, radius);
   }
 
   move(point: Point, width: number): void {
     const { last } = this;
     if (last === undefined) return;
-    this.cover(last, point, last.material, width);
-    this.last = { x: point.x, y: point.y, material: last.material };
+    this.cover(last, point, last.material, width, last.radius);
+    this.last = { ...point, material: last.material, radius: last.radius };
   }
 
   end(): void {
@@ -92,15 +91,21 @@ export class Brush {
     return batch;
   }
 
-  private cover(from: Point, to: Point, material: number, width: number): void {
+  private cover(
+    from: Point,
+    to: Point,
+    material: number,
+    width: number,
+    radius: number,
+  ): void {
     const [left, right] = lattice(
-      Math.min(from.x, to.x) - BRUSH_RADIUS,
-      Math.max(from.x, to.x) + BRUSH_RADIUS,
+      Math.min(from.x, to.x) - radius,
+      Math.max(from.x, to.x) + radius,
       width,
     );
     const [bottom, top] = lattice(
-      Math.min(from.y, to.y) - BRUSH_RADIUS,
-      Math.max(from.y, to.y) + BRUSH_RADIUS,
+      Math.min(from.y, to.y) - radius,
+      Math.max(from.y, to.y) + radius,
       1,
     );
     for (let i = left; i <= right; i++) {
@@ -109,7 +114,7 @@ export class Brush {
           x: (i + 0.5) * PARTICLE_SPACING,
           y: (j + 0.5) * PARTICLE_SPACING,
         };
-        if (distanceToSegment(point, from, to) > BRUSH_RADIUS) continue;
+        if (distanceToSegment(point, from, to) > radius) continue;
         const key = `${String(i)},${String(j)}`;
         if (this.offered.has(key)) continue;
         this.offered.add(key);

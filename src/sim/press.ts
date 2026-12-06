@@ -27,13 +27,18 @@ export class Press {
   }
 
   /** A press with `material` draws it; one without pushes or pulls. */
-  down(event: PressEvent, material: number | undefined, width: number): void {
+  down(
+    event: PressEvent,
+    material: number | undefined,
+    width: number,
+    radius: number,
+  ): void {
     if (event.button !== MAIN_BUTTON) return;
     this.pointer.pressed = true;
     this.pressId = event.pointerId;
     if (material === undefined || !event.isPrimary) return;
     this.strokeId = event.pointerId;
-    this.brush.start(this.pointer, material, width);
+    this.brush.start(this.pointer, material, width, radius);
   }
 
   move(event: PressEvent, width: number): void {

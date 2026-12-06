@@ -78,9 +78,13 @@ const App = () => {
       {supportsWebGpu() ? (
         <Toolbar
           tool={settings.tool}
+          brushRadius={settings.brushRadius}
           paintLimitReached={paintLimitReached}
           onChange={(tool) => {
             setSettings((current) => ({ ...current, tool }));
+          }}
+          onBrushRadiusChange={(brushRadius) => {
+            setSettings((current) => ({ ...current, brushRadius }));
           }}
         />
       ) : null}

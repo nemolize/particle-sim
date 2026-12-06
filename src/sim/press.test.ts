@@ -5,6 +5,7 @@ import { MATERIAL_FLUID } from "./params";
 import { Press, type PressEvent } from "./press";
 
 const WIDTH = 1;
+const RADIUS = 0.03;
 const MOUSE: PressEvent = {
   pointerId: 1,
   isPrimary: true,
@@ -28,7 +29,7 @@ const moveTo = (x: number, event: Partial<PressEvent> = {}) => {
 };
 
 it("draws a stroke from press to release with a material", () => {
-  press.down(MOUSE, MATERIAL_FLUID, WIDTH);
+  press.down(MOUSE, MATERIAL_FLUID, WIDTH, RADIUS);
   expect(pointer.pressed).toBe(true);
   expect(brush.take()).toBeDefined();
   moveTo(0.5);
@@ -41,7 +42,7 @@ it("draws a stroke from press to release with a material", () => {
 });
 
 it("presses without drawing when there is no material", () => {
-  press.down(MOUSE, undefined, WIDTH);
+  press.down(MOUSE, undefined, WIDTH, RADIUS);
   expect(pointer.pressed).toBe(true);
   moveTo(0.5);
   expect(brush.take()).toBeUndefined();
@@ -51,7 +52,7 @@ it.each([
   ["middle", 1],
   ["right", 2],
 ])("does nothing for the %s button", (_, button) => {
-  press.down({ ...MOUSE, button }, MATERIAL_FLUID, WIDTH);
+  press.down({ ...MOUSE, button }, MATERIAL_FLUID, WIDTH, RADIUS);
   expect(pointer.pressed).toBe(false);
   expect(brush.take()).toBeUndefined();
 });
@@ -60,7 +61,7 @@ it.each([
   ["a drawing", MATERIAL_FLUID],
   ["a pushing", undefined],
 ])("ends %s press when its release went unnoticed", (_, material) => {
-  press.down(MOUSE, material, WIDTH);
+  press.down(MOUSE, material, WIDTH, RADIUS);
   brush.take();
   // Only the right button is still down.
   moveTo(0.5, { buttons: 2 });
@@ -71,9 +72,9 @@ it.each([
 
 it("keeps one finger's stroke while a second one presses and lifts", () => {
   const second = { ...MOUSE, pointerId: 2, isPrimary: false };
-  press.down(MOUSE, MATERIAL_FLUID, WIDTH);
+  press.down(MOUSE, MATERIAL_FLUID, WIDTH, RADIUS);
   brush.take();
-  press.down(second, MATERIAL_FLUID, WIDTH);
+  press.down(second, MATERIAL_FLUID, WIDTH, RADIUS);
   expect(brush.take()).toBeUndefined();
   press.up(second);
   moveTo(0.5);
