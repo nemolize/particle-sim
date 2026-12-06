@@ -30,7 +30,7 @@ have equal density, so a solid in a pool is neutrally buoyant.
 Pick a scene (a dam break, a drop into a pool, two colliding blobs, an elastic
 block landing on the floor, a block dropped into a pool, straight or tilted, or an empty
 domain). The toolbar chooses what a press on the canvas does: `Attract` or `Repel` the particles,
-or add `Water` or `Solid` by clicking and dragging. The `Settings` button opens a panel that
+or add `Water` or `Solid` by clicking and dragging, with a `Brush size` slider beside the tools. The `Settings` button opens a panel that
 changes the fluid and solid stiffness and gravity, pauses, and resets; its statistics are read back
 from the GPU a few times per second.
 

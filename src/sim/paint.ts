@@ -65,7 +65,7 @@ export class Brush {
     const { last } = this;
     if (last === undefined) return;
     this.cover(last, point, last.material, width, last.radius);
-    this.last = { ...point, material: last.material, radius: last.radius };
+    this.last = { ...last, x: point.x, y: point.y };
   }
 
   end(): void {
